@@ -1,5 +1,4 @@
 import { RangeEvaluator } from '../src/evaluator.js';
-import { weekIndex } from '../src/index.js';
 import type { DateRange } from '../src/types.js';
 
 // Use a fixed timezone for deterministic tests
@@ -290,10 +289,6 @@ describe('RangeEvaluator', () => {
   });
 
   describe('everyWeeks — every Nth week recurrence', () => {
-    it('exports weekIndex from the package index', () => {
-      expect(weekIndex('2026-01-12', '2026-01-05')).toBe(1);
-    });
-
     it('is a no-op when absent or 1, even with a weekAnchor', () => {
       const allWeek = [
         '2026-01-05',

@@ -1,3 +1,4 @@
+import { weekIndex } from '../src/index.js';
 import {
   parseTime,
   formatTime,
@@ -7,7 +8,6 @@ import {
   parseDate,
   formatDate,
   getDayOfWeek,
-  weekIndex,
   daysInMonth,
   compareDates,
   dateRange,

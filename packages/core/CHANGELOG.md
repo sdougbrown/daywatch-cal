@@ -1,5 +1,11 @@
 # @daywatch/cal
 
+## 0.4.0
+
+### Minor Changes
+
+- 1ccc2f7: Support recurrence every N weeks with an optional Monday-aligned date anchor. Export `weekIndex` so callers can use the same week calculation.
+
 ## 0.3.0
 
 ### Minor Changes

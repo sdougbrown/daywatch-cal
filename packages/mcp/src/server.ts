@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import {
   RangeEvaluator,
   dateRange,
+  getActiveWeekInterval,
   isFreeRange,
   scoreSchedule,
   type DateRange,
@@ -958,9 +959,31 @@ function getFirstOrganizer(ranges: DateRange[]): OrganizerInfo | undefined {
 
 function buildRecurrenceSummary(range: DateRange): string | undefined {
   const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const weekdays = range.everyWeekday?.length
+    ? range.everyWeekday.map((day) => weekdayLabels[day] ?? String(day)).join(', ')
+    : undefined;
+  const weekInterval = getActiveWeekInterval(range);
 
-  if (range.everyWeekday?.length) {
-    return `weekly on ${range.everyWeekday.map((day) => weekdayLabels[day] ?? String(day)).join(', ')}`;
+  if (weekInterval !== undefined) {
+    const intervalLabel = `every ${weekInterval} weeks`;
+
+    if (weekdays) {
+      return `${intervalLabel} on ${weekdays}`;
+    }
+
+    if (range.everyDate?.length) {
+      return `${intervalLabel} on days ${range.everyDate.join(', ')}`;
+    }
+
+    if (range.everyMonth?.length) {
+      return `${intervalLabel} in months ${range.everyMonth.join(', ')}`;
+    }
+
+    return intervalLabel;
+  }
+
+  if (weekdays) {
+    return `weekly on ${weekdays}`;
   }
 
   if (range.everyDate?.length) {
@@ -1036,7 +1059,8 @@ function hasRecurrencePattern(range: DateRange): boolean {
     range.everyWeekday?.length ||
     range.everyDate?.length ||
     range.everyMonth?.length ||
-    range.everyHour?.length,
+    range.everyHour?.length ||
+    getActiveWeekInterval(range) !== undefined,
   );
 }
 

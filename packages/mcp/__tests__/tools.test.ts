@@ -1047,6 +1047,202 @@ describe('handleToolCall', () => {
       );
     });
 
+    it('reports week-interval ranges as patterns with composed selectors', async () => {
+      const session = new CalendarSession('UTC');
+      const ranges: DateRange[] = [
+        {
+          id: 'fortnight_tue',
+          label: 'Fortnightly Review',
+          everyWeeks: 2,
+          weekAnchor: '2026-01-05',
+          everyWeekday: [2],
+          fromDate: '2026-01-05',
+          toDate: '2026-03-31',
+        },
+        {
+          id: 'chores',
+          label: 'Every Third Week Chores',
+          everyWeeks: 3,
+        },
+      ];
+
+      const loadResult = await handleToolCall(session, 'load_calendar', {
+        source: 'ranges',
+        data: JSON.stringify(ranges),
+        id: 'home',
+      });
+      expect(parseJsonContent<{ ranges_loaded: number }>(loadResult).ranges_loaded).toBe(2);
+
+      const body = parseJsonContent<ListRangesResponse>(
+        await handleToolCall(session, 'list_ranges', {}),
+      );
+
+      expect(body.ranges[0]).toEqual(
+        expect.objectContaining({
+          calendar_id: 'home',
+          range_id: 'fortnight_tue',
+          from_date: '2026-01-05',
+          to_date: '2026-03-31',
+          recurrence_summary: 'every 2 weeks on Tue',
+        }),
+      );
+      expect(body.ranges[0].unbounded).toBeUndefined();
+
+      expect(body.ranges[1]).toEqual(
+        expect.objectContaining({
+          calendar_id: 'home',
+          range_id: 'chores',
+          to_date: null,
+          unbounded: true,
+          recurrence_summary: 'every 3 weeks',
+        }),
+      );
+      expect(body.ranges[1].occurrence_count).toBeUndefined();
+    });
+
+    it('counts occurrences in active weeks only within a count_within window', async () => {
+      const session = new CalendarSession('UTC');
+      const ranges: DateRange[] = [
+        {
+          id: 'biweekly_mon_wed',
+          label: 'Biweekly Sync',
+          everyWeeks: 2,
+          weekAnchor: '2026-01-05',
+          everyWeekday: [1, 3],
+          startTime: '09:00',
+          endTime: '10:00',
+          duration: 60,
+        },
+        {
+          id: 'weekly_mon_wed',
+          label: 'Weekly Sync',
+          everyWeekday: [1, 3],
+          startTime: '11:00',
+          endTime: '12:00',
+          duration: 60,
+        },
+        {
+          id: 'biweekly_block',
+          label: 'Biweekly Block',
+          everyWeeks: 2,
+          weekAnchor: '2026-01-05',
+          fromDate: '2026-01-01',
+          toDate: '2026-03-31',
+        },
+      ];
+
+      await handleToolCall(session, 'load_calendar', {
+        source: 'ranges',
+        data: JSON.stringify(ranges),
+        id: 'team',
+      });
+
+      const countWithin = { from: '2026-01-05', to: '2026-01-18' };
+      const events = parseJsonContent<ListRangesResponse>(
+        await handleToolCall(session, 'list_ranges', { count_within: countWithin }),
+      );
+      const byId = new Map(events.ranges.map((row) => [row.range_id, row]));
+
+      expect(byId.get('biweekly_mon_wed')).toEqual(
+        expect.objectContaining({
+          occurrence_count: 2,
+          first_occurrence: '2026-01-05',
+          last_occurrence: '2026-01-07',
+        }),
+      );
+      expect(byId.get('weekly_mon_wed')).toEqual(
+        expect.objectContaining({
+          occurrence_count: 4,
+          first_occurrence: '2026-01-05',
+          last_occurrence: '2026-01-14',
+        }),
+      );
+      // One active week inside the window; 2026-01-12 starts the skipped week.
+      expect(byId.get('biweekly_block')).toEqual(
+        expect.objectContaining({
+          occurrence_count: 7,
+          first_occurrence: '2026-01-05',
+          last_occurrence: '2026-01-11',
+        }),
+      );
+
+      const days = parseJsonContent<ListRangesResponse>(
+        await handleToolCall(session, 'list_ranges', {
+          count_within: countWithin,
+          occurrence_unit: 'days',
+        }),
+      );
+      expect(days.ranges.find((row) => row.range_id === 'biweekly_mon_wed')?.occurrence_count).toBe(
+        2,
+      );
+    });
+
+    it('leaves ranges whose week interval is inert unchanged', async () => {
+      const session = new CalendarSession('UTC');
+      const ranges: DateRange[] = [
+        {
+          id: 'sprint_block',
+          label: 'Sprint Block',
+          everyWeeks: 2,
+          fixedBetween: true,
+          fromDate: '2026-03-02',
+          toDate: '2026-03-13',
+        },
+        {
+          id: 'listed_days',
+          label: 'Listed Days',
+          everyWeeks: 3,
+          dates: ['2026-03-04', '2026-03-18'],
+        },
+        {
+          id: 'every_week',
+          label: 'Every Week',
+          everyWeeks: 1,
+          fromDate: '2026-03-02',
+          toDate: '2026-03-31',
+        },
+      ];
+
+      await handleToolCall(session, 'load_calendar', {
+        source: 'ranges',
+        data: JSON.stringify(ranges),
+        id: 'planning',
+      });
+
+      const body = parseJsonContent<ListRangesResponse>(
+        await handleToolCall(session, 'list_ranges', {}),
+      );
+      const byId = new Map(body.ranges.map((row) => [row.range_id, row]));
+
+      expect(byId.get('sprint_block')).toEqual(
+        expect.objectContaining({
+          from_date: '2026-03-02',
+          to_date: '2026-03-13',
+          occurrence_count: 1,
+        }),
+      );
+      expect(byId.get('sprint_block')?.unbounded).toBeUndefined();
+      expect(byId.get('sprint_block')?.recurrence_summary).toBeUndefined();
+
+      expect(byId.get('listed_days')).toEqual(
+        expect.objectContaining({
+          from_date: '2026-03-04',
+          to_date: '2026-03-18',
+          occurrence_count: 2,
+        }),
+      );
+      expect(byId.get('listed_days')?.recurrence_summary).toBeUndefined();
+
+      expect(byId.get('every_week')).toEqual(
+        expect.objectContaining({
+          from_date: '2026-03-02',
+          to_date: '2026-03-31',
+          occurrence_count: 1,
+        }),
+      );
+      expect(byId.get('every_week')?.recurrence_summary).toBeUndefined();
+    });
+
     it('limits listing to the requested calendars', async () => {
       const session = createLoadedSession();
       session.loadCalendar(

@@ -1,5 +1,13 @@
 # @daywatch/mcp
 
+## 0.5.1
+
+### Patch Changes
+
+- fbdd24a: Report `everyWeeks` intervals in `list_ranges` recurrence summaries and classify ranges that recur every Nth week as recurring patterns.
+- Updated dependencies [1ccc2f7]
+  - @daywatch/cal@0.4.0
+
 ## 0.5.0
 
 ### Minor Changes

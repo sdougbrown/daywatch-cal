@@ -1,5 +1,13 @@
 # @daywatch/ical
 
+## 0.2.1
+
+### Patch Changes
+
+- c16b8b2: Export `everyWeeks` recurrences as `FREQ=WEEKLY;INTERVAL=n` with DTSTART on the first matching date on or after `fromDate`. Shapes a weekly rule cannot represent, such as `everyDate` or `everyMonth` combined with an interval, are skipped with a warning.
+- Updated dependencies [1ccc2f7]
+  - @daywatch/cal@0.4.0
+
 ## 0.2.0
 
 ### Minor Changes

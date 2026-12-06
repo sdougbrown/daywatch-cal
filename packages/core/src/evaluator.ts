@@ -65,6 +65,15 @@ export function isFreeRange(range: DateRange): boolean {
   );
 }
 
+/** Week interval applied by the evaluator, or undefined when recurrence does not apply. */
+export function getActiveWeekInterval(range: DateRange): number | undefined {
+  if (range.fixedBetween || range.dates?.length) {
+    return undefined;
+  }
+
+  return range.everyWeeks !== undefined && range.everyWeeks > 1 ? range.everyWeeks : undefined;
+}
+
 /**
  * RangeEvaluator — the core computation engine of daywatch-cal.
  *
@@ -1077,10 +1086,7 @@ export class RangeEvaluator {
       return cached;
     }
 
-    const weekInterval =
-      !range.fixedBetween && range.everyWeeks !== undefined && range.everyWeeks > 1
-        ? range.everyWeeks
-        : undefined;
+    const weekInterval = getActiveWeekInterval(range);
 
     const compiled: CompiledRange = {
       ...(range.dates && range.dates.length > 0

@@ -50,6 +50,8 @@ Exports `DateRange[]` back to `.ics` format.
 
 - Writes a valid `VCALENDAR` wrapper
 - Generates `VEVENT` entries for single events, spans, and supported recurrence patterns
+- Exports every-N-week recurrences as `FREQ=WEEKLY;INTERVAL=n`, starting at the first matching date on or after `fromDate` so the interval phase matches the range
+- Skips, with a warning, week intervals combined with `everyDate`, `everyMonth`, or sub-day recurrence (`everyHour` or `repeatEvery`)
 - Preserves timezones, `EXDATE` values, and optional calendar metadata such as `calendarName`
 
 ### `detectDataWindow(icsText)`

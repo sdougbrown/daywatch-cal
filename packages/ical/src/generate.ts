@@ -1,8 +1,8 @@
-import { isFreeRange, type DateRange } from '@daywatch/cal';
+import { getDayOfWeek, isFreeRange, weekIndex, type DateRange } from '@daywatch/cal';
 import ICAL from 'ical.js';
 
 import { DEFAULT_PRODID } from './constants.js';
-import { buildRRuleFromDateRange } from './rrule-mapping.js';
+import { buildRRuleFromDateRange, getWeekInterval, getWeeklyWeekdays } from './rrule-mapping.js';
 
 interface GenerateOptions {
   calendarName?: string;
@@ -57,7 +57,12 @@ function addMinutesUTC(
 }
 
 function hasRecurrence(range: DateRange): boolean {
-  return Boolean(range.everyWeekday?.length || range.everyDate?.length || range.everyMonth?.length);
+  return Boolean(
+    range.everyWeekday?.length ||
+    range.everyDate?.length ||
+    range.everyMonth?.length ||
+    getWeekInterval(range) !== undefined,
+  );
 }
 
 function shouldExportRRule(range: DateRange): boolean {
@@ -66,6 +71,86 @@ function shouldExportRRule(range: DateRange): boolean {
   }
 
   return hasRecurrence(range);
+}
+
+type WeeklyIntervalAnchor =
+  | { kind: 'not-applicable' }
+  | { kind: 'resolved'; date: string }
+  | { kind: 'unsupported'; reason: string };
+
+function mondayOffset(date: string): number {
+  return (getDayOfWeek(date) + 6) % 7;
+}
+
+function firstMatchingDate(
+  fromDate: string,
+  weekdays: ReadonlySet<number>,
+  everyWeeks: number,
+  weekAnchor: string | undefined,
+): string | null {
+  const startOffset = mondayOffset(fromDate);
+  const monday = addDays(fromDate, -startOffset);
+  const remainder = -weekIndex(fromDate, weekAnchor) % everyWeeks;
+  let weeksAhead = remainder < 0 ? remainder + everyWeeks : remainder;
+
+  // Scan the rest of fromDate's week when it is active, then the next active
+  // week, which always contains every selected weekday.
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let offset = weeksAhead === 0 ? startOffset : 0; offset < 7; offset += 1) {
+      const date = addDays(monday, weeksAhead * 7 + offset);
+      if (weekdays.has(getDayOfWeek(date))) {
+        return date;
+      }
+    }
+
+    if (weeksAhead !== 0) {
+      break;
+    }
+
+    weeksAhead = everyWeeks;
+  }
+
+  return null;
+}
+
+/**
+ * Resolve the DTSTART for `everyWeeks > 1`. RFC 5545 takes the interval phase
+ * from DTSTART's week, so DTSTART must be the first date that both matches the
+ * selectors and falls in an active week; exporting fromDate as-is would shift
+ * or truncate the schedule.
+ */
+function resolveWeeklyIntervalAnchor(range: DateRange): WeeklyIntervalAnchor {
+  const everyWeeks = getWeekInterval(range);
+  if (everyWeeks === undefined) {
+    return { kind: 'not-applicable' };
+  }
+
+  if (range.everyDate?.length) {
+    return { kind: 'unsupported', reason: 'FREQ=WEEKLY cannot carry everyDate' };
+  }
+
+  if (range.everyMonth?.length) {
+    return { kind: 'unsupported', reason: 'weekly interval export does not support everyMonth' };
+  }
+
+  if (range.everyHour?.length || range.repeatEvery) {
+    return {
+      kind: 'unsupported',
+      reason: 'weekly interval export does not support sub-day recurrence',
+    };
+  }
+
+  if (!range.fromDate) {
+    return { kind: 'unsupported', reason: 'weekly interval export requires fromDate' };
+  }
+
+  const weekdays = new Set(getWeeklyWeekdays(range));
+  const date = firstMatchingDate(range.fromDate, weekdays, everyWeeks, range.weekAnchor);
+  if (!date || (range.toDate && date > range.toDate)) {
+    return { kind: 'unsupported', reason: 'no matching date inside the range bounds' };
+  }
+
+  return { kind: 'resolved', date };
 }
 
 function getAnchorDate(range: DateRange): string | null {
@@ -201,8 +286,15 @@ function addExceptDates(component: InstanceType<typeof ICAL.Component>, range: D
 }
 
 function buildEvent(range: DateRange): InstanceType<typeof ICAL.Component> | null {
+  const weeklyInterval = resolveWeeklyIntervalAnchor(range);
+  if (weeklyInterval.kind === 'unsupported') {
+    console.warn(`Skipping DateRange ${range.id}: ${weeklyInterval.reason}`);
+    return null;
+  }
+
   const recurrence = shouldExportRRule(range);
-  const anchorDate = getAnchorDate(range);
+  const anchorDate =
+    weeklyInterval.kind === 'resolved' ? weeklyInterval.date : getAnchorDate(range);
   if (!anchorDate) {
     console.warn(`Skipping DateRange ${range.id}: export requires a single anchor date`);
     return null;

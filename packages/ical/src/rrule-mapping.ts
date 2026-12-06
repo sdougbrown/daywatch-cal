@@ -196,6 +196,19 @@ export function mapRRuleToDateRangeFields(rule: Recur, dtstart: Time): MapRRuleR
   }
 }
 
+export function getWeekInterval(range: DateRange): number | undefined {
+  if (range.fixedBetween || range.dates?.length) {
+    return undefined;
+  }
+
+  return range.everyWeeks !== undefined && range.everyWeeks > 1 ? range.everyWeeks : undefined;
+}
+
+export function getWeeklyWeekdays(range: DateRange): number[] {
+  const weekdays = range.everyWeekday?.length ? [...range.everyWeekday] : [...ALL_WEEKDAYS];
+  return weekdays.sort((a, b) => a - b);
+}
+
 function getUntilTime(range: DateRange): Time {
   const [year, month, day] = (range.toDate ?? range.fromDate ?? '1970-01-01')
     .split('-')
@@ -230,6 +243,7 @@ function getUntilTime(range: DateRange): Time {
 }
 
 export function buildRRuleFromDateRange(range: DateRange): Recur | null {
+  const weekInterval = getWeekInterval(range);
   let data: Parameters<typeof ICAL.Recur.fromData>[0] | null = null;
 
   if (range.fixedBetween) {
@@ -246,10 +260,18 @@ export function buildRRuleFromDateRange(range: DateRange): Recur | null {
       freq: 'YEARLY',
       bymonth: [...range.everyMonth].sort((a, b) => a - b),
     };
-  } else if (range.everyWeekday?.length) {
+  } else if (range.everyWeekday?.length || weekInterval !== undefined) {
     data = {
       freq: 'WEEKLY',
-      byday: [...range.everyWeekday].sort((a, b) => a - b).map((day) => RANGE_TO_ICAL_WEEKDAY[day]),
+      byday: getWeeklyWeekdays(range).map((day) => RANGE_TO_ICAL_WEEKDAY[day]),
+      ...(weekInterval === undefined
+        ? {}
+        : {
+            interval: weekInterval,
+            // Active weeks are Monday-aligned in daywatch, so the interval
+            // counts Monday-based weeks too (the RFC default).
+            wkst: ICAL.Time.MONDAY,
+          }),
     };
   }
 

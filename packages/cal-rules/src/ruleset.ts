@@ -13,6 +13,10 @@ function isEmptyArrayLike(value: unknown): boolean {
   return value == null || (Array.isArray(value) && value.length === 0);
 }
 
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
+
 function isValidDateString(value: unknown): boolean {
   if (typeof value !== 'string' || !DATE_RE.test(value)) {
     return false;
@@ -63,6 +67,8 @@ export const RANGE_KEYS = [
   'everyDate',
   'everyWeekday',
   'everyMonth',
+  'everyWeeks',
+  'weekAnchor',
   'everyHour',
   'startTime',
   'endTime',
@@ -93,6 +99,8 @@ export const rangeInputUmp = umpire({
     everyDate: { isEmpty: isEmptyArrayLike },
     everyWeekday: { isEmpty: isEmptyArrayLike },
     everyMonth: { isEmpty: isEmptyArrayLike },
+    everyWeeks: { isEmpty: (value) => value === undefined },
+    weekAnchor: { isEmpty: (value) => value === undefined },
 
     everyHour: { isEmpty: isEmptyArrayLike },
     startTime: { isEmpty: isEmptyStringLike },
@@ -204,6 +212,12 @@ export const rangeInputUmp = umpire({
       },
       { reason: 'everyMonth is ignored when fixedBetween is true' },
     ),
+    fairWhen(
+      'everyWeeks',
+      (everyWeeks, values) =>
+        values.fixedBetween !== true || !isPositiveInteger(everyWeeks) || everyWeeks === 1,
+      { reason: 'everyWeeks is ignored when fixedBetween is true' },
+    ),
     /**
      * The core engine fully supports cross-midnight durations via endDate on
      * TimeSlot/Occurrence. This rule is intentionally stricter: cal-rules
@@ -294,6 +308,14 @@ export const rangeInputUmp = umpire({
           : value.every((item) => Number.isInteger(item) && item >= 1 && item <= 12),
       error: 'everyMonth must be integers 1-12',
     },
+    everyWeeks: {
+      validator: isPositiveInteger,
+      error: 'everyWeeks must be a positive integer',
+    },
+    weekAnchor: {
+      validator: isValidDateString,
+      error: 'weekAnchor must be YYYY-MM-DD',
+    },
     everyHour: {
       validator: (value: unknown) =>
         !Array.isArray(value)
@@ -310,13 +332,11 @@ export const rangeInputUmp = umpire({
       error: 'endTime must be HH:mm or 24:00',
     },
     repeatEvery: {
-      validator: (value: unknown) =>
-        typeof value === 'number' && Number.isInteger(value) && value > 0,
+      validator: isPositiveInteger,
       error: 'repeatEvery must be a positive integer',
     },
     duration: {
-      validator: (value: unknown) =>
-        typeof value === 'number' && Number.isInteger(value) && value > 0,
+      validator: isPositiveInteger,
       error: 'duration must be a positive integer',
     },
     timezone: {

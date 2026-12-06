@@ -55,6 +55,7 @@ export {
   parseDate,
   formatDate,
   getDayOfWeek,
+  weekIndex,
   daysInMonth,
   dateRange,
   getToday,

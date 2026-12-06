@@ -1,6 +1,55 @@
 import { validateRangeCreate, validateRangePatch, validateRanges } from '../src/index.js';
 
 describe('@daywatch/cal-rules', () => {
+  describe('week intervals', () => {
+    const range = { id: 'r1', label: 'Fortnightly' };
+
+    test('preserves the optional fields without inserting defaults', () => {
+      const options = { mode: 'strict' as const };
+      const recurring = { ...range, everyWeeks: 2, weekAnchor: '2028-02-29' };
+      expect(validateRangeCreate(recurring, options)).toEqual({
+        ok: true,
+        candidate: recurring,
+        issues: [],
+      });
+      expect(validateRangeCreate(range, options)).toEqual({
+        ok: true,
+        candidate: range,
+        issues: [],
+      });
+      expect(validateRangePatch(recurring, { everyWeeks: 3 }, options)).toEqual({
+        ok: true,
+        candidate: { ...recurring, everyWeeks: 3 },
+        issues: [],
+      });
+    });
+
+    test.each([0, -1, 1.5, '2', null])('rejects interval %j', (everyWeeks) => {
+      expect(validateRangeCreate({ ...range, everyWeeks }).issues).toEqual([
+        expect.objectContaining({ field: 'everyWeeks', code: 'invalid' }),
+      ]);
+    });
+
+    test.each(['2026-02-29', '2026-01-05T00:00:00Z', '', null])(
+      'rejects anchor %j even without an interval',
+      (weekAnchor) => {
+        expect(validateRangeCreate({ ...range, weekAnchor }).issues).toEqual([
+          expect.objectContaining({ field: 'weekAnchor', code: 'invalid' }),
+        ]);
+      },
+    );
+
+    test('flags an active interval that fixedBetween would bypass', () => {
+      const fixed = { ...range, fixedBetween: true, fromDate: '2026-01-05', toDate: '2026-01-19' };
+      expect(validateRangeCreate({ ...fixed, everyWeeks: 2 }).issues).toEqual([
+        expect.objectContaining({ field: 'everyWeeks', code: 'foul' }),
+      ]);
+      expect(validateRangeCreate({ ...fixed, everyWeeks: 1, weekAnchor: '2026-01-05' }).ok).toBe(
+        true,
+      );
+    });
+  });
+
   test('accepts a valid create payload', () => {
     const input = {
       id: 'r1',

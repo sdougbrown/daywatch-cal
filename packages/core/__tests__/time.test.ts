@@ -7,6 +7,7 @@ import {
   parseDate,
   formatDate,
   getDayOfWeek,
+  weekIndex,
   daysInMonth,
   compareDates,
   dateRange,
@@ -97,6 +98,45 @@ describe('time utilities', () => {
       expect(getDayOfWeek('2026-03-21')).toBe(6);
       // 2026-03-23 is a Monday
       expect(getDayOfWeek('2026-03-23')).toBe(1);
+    });
+  });
+
+  describe('weekIndex', () => {
+    it('uses the week containing 1969-12-29 as default week 0', () => {
+      expect(weekIndex('1969-12-29')).toBe(0);
+      expect(weekIndex('1970-01-01')).toBe(0);
+      expect(weekIndex('1970-01-04')).toBe(0); // Sunday edge
+      expect(weekIndex('1970-01-05')).toBe(1); // Monday edge
+      expect(weekIndex('1970-01-11')).toBe(1);
+    });
+
+    it('returns signed indices for weeks before the anchor', () => {
+      expect(weekIndex('1969-12-28', '1969-12-29')).toBe(-1);
+      expect(weekIndex('1969-12-22', '1969-12-29')).toBe(-1);
+      expect(weekIndex('2025-12-22', '2026-01-05')).toBe(-2);
+      expect(weekIndex('2025-12-29', '2026-01-05')).toBe(-1);
+      expect(weekIndex('2026-01-04', '2026-01-05')).toBe(-1);
+    });
+
+    it('aligns a non-Monday anchor to its Monday', () => {
+      // 2026-01-07 is a Wednesday; its week starts Monday 2026-01-05.
+      expect(weekIndex('2026-01-05', '2026-01-07')).toBe(0);
+      expect(weekIndex('2026-01-07', '2026-01-07')).toBe(0);
+      expect(weekIndex('2026-01-11', '2026-01-07')).toBe(0); // Sunday edge
+      expect(weekIndex('2026-01-12', '2026-01-07')).toBe(1); // Monday edge
+    });
+
+    it('counts UTC days across DST transitions', () => {
+      expect(weekIndex('2026-03-08', '2026-03-02')).toBe(0); // spring forward
+      expect(weekIndex('2026-03-09', '2026-03-02')).toBe(1);
+      expect(weekIndex('2026-11-01', '2026-10-26')).toBe(0); // fall back
+      expect(weekIndex('2026-11-02', '2026-10-26')).toBe(1);
+    });
+
+    it('does not remap years 0-99 like Date does', () => {
+      expect(weekIndex('0050-01-05')).toBeLessThan(weekIndex('1950-01-05'));
+      expect(weekIndex('0050-01-03', '0050-01-03')).toBe(0);
+      expect(weekIndex('0050-01-10', '0050-01-03')).toBe(1);
     });
   });
 

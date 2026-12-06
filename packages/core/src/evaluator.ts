@@ -12,6 +12,7 @@ import type { AddMinutesResult } from './time.js';
 import {
   parseDate,
   getDayOfWeek,
+  weekIndex,
   daysInMonth,
   compareDates,
   dateRange,
@@ -31,6 +32,8 @@ interface CompiledRange {
   weekdayLookup?: Uint8Array;
   dateLookup?: Uint8Array;
   monthLookup?: Uint8Array;
+  weekInterval?: number;
+  weekAnchor?: string;
   hasRecurrence: boolean;
   hasTimeFields: boolean;
   fixedBetween: boolean;
@@ -126,7 +129,7 @@ export class RangeEvaluator {
       }
     }
 
-    return true;
+    return this.isInActiveWeek(dateStr, compiled);
   }
 
   /**
@@ -912,21 +915,29 @@ export class RangeEvaluator {
       return allDays.filter((day) => !this.isDateExcluded(day, compiled));
     }
 
+    let days: string[];
     if (compiled.dateLookup) {
-      return this.generateCandidateDaysByDayOfMonth(effectiveFrom, effectiveTo, compiled);
+      days = this.generateCandidateDaysByDayOfMonth(effectiveFrom, effectiveTo, compiled);
+    } else if (compiled.weekdayLookup) {
+      days = this.generateCandidateDaysByWeekday(effectiveFrom, effectiveTo, compiled);
+    } else if (compiled.monthLookup) {
+      days = this.generateCandidateDaysByMonth(effectiveFrom, effectiveTo, compiled);
+    } else {
+      days = dateRange(effectiveFrom, effectiveTo).filter(
+        (day) => !this.isDateExcluded(day, compiled),
+      );
     }
 
-    if (compiled.weekdayLookup) {
-      return this.generateCandidateDaysByWeekday(effectiveFrom, effectiveTo, compiled);
-    }
+    return compiled.weekInterval === undefined
+      ? days
+      : days.filter((day) => this.isInActiveWeek(day, compiled));
+  }
 
-    if (compiled.monthLookup) {
-      return this.generateCandidateDaysByMonth(effectiveFrom, effectiveTo, compiled);
+  private isInActiveWeek(dateStr: string, compiled: CompiledRange): boolean {
+    if (compiled.weekInterval === undefined) {
+      return true;
     }
-
-    // Fallback for any recurrence shape not handled above
-    const allDays = dateRange(effectiveFrom, effectiveTo);
-    return allDays.filter((day) => this.isDateInRange(day, range));
+    return weekIndex(dateStr, compiled.weekAnchor) % compiled.weekInterval === 0;
   }
 
   private hasTimeFields(range: DateRange): boolean {
@@ -1066,6 +1077,11 @@ export class RangeEvaluator {
       return cached;
     }
 
+    const weekInterval =
+      !range.fixedBetween && range.everyWeeks !== undefined && range.everyWeeks > 1
+        ? range.everyWeeks
+        : undefined;
+
     const compiled: CompiledRange = {
       ...(range.dates && range.dates.length > 0
         ? {
@@ -1082,7 +1098,16 @@ export class RangeEvaluator {
       ...(range.everyWeekday ? { weekdayLookup: buildLookup(7, range.everyWeekday) } : {}),
       ...(range.everyDate ? { dateLookup: buildLookup(32, range.everyDate) } : {}),
       ...(range.everyMonth ? { monthLookup: buildLookup(13, range.everyMonth) } : {}),
-      hasRecurrence: !!(range.everyWeekday || range.everyDate || range.everyMonth),
+      ...(weekInterval !== undefined ? { weekInterval } : {}),
+      ...(weekInterval !== undefined && range.weekAnchor !== undefined
+        ? { weekAnchor: range.weekAnchor }
+        : {}),
+      hasRecurrence: !!(
+        range.everyWeekday ||
+        range.everyDate ||
+        range.everyMonth ||
+        weekInterval !== undefined
+      ),
       hasTimeFields: !!(range.everyHour || range.startTime),
       fixedBetween: !!range.fixedBetween,
     };

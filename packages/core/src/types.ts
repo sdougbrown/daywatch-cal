@@ -52,6 +52,19 @@ export interface DateRange {
   everyWeekday?: number[];
   /** Months (1-12), e.g. [6, 12] for June and December */
   everyMonth?: number[];
+  /**
+   * Recurrence interval in weeks. Values greater than 1 select every Nth week
+   * (AND-combined with the other day-level filters); absent or 1 is a no-op.
+   * Active weeks are those whose Monday-aligned week index (see `weekIndex`)
+   * is a multiple of this interval.
+   */
+  everyWeeks?: number;
+  /**
+   * Anchor date (YYYY-MM-DD) for `everyWeeks`. The week containing this date
+   * is week 0, aligned to its Monday. Default: the week containing 1969-12-29.
+   * Ignored when `everyWeeks` is absent or 1.
+   */
+  weekAnchor?: string;
 
   // === Sub-day — two mutually exclusive approaches ===
 

@@ -956,11 +956,46 @@ function getFirstOrganizer(ranges: DateRange[]): OrganizerInfo | undefined {
   return undefined;
 }
 
+/**
+ * Week interval the evaluator actually applies. `fixedBetween` and explicit
+ * dates short-circuit recurrence in core, so an interval declared alongside
+ * either one never filters anything and must not be reported.
+ */
+function getActiveWeekInterval(range: DateRange): number | undefined {
+  if (range.fixedBetween || range.dates?.length) {
+    return undefined;
+  }
+
+  return range.everyWeeks !== undefined && range.everyWeeks > 1 ? range.everyWeeks : undefined;
+}
+
 function buildRecurrenceSummary(range: DateRange): string | undefined {
   const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const weekdays = range.everyWeekday?.length
+    ? range.everyWeekday.map((day) => weekdayLabels[day] ?? String(day)).join(', ')
+    : undefined;
+  const weekInterval = getActiveWeekInterval(range);
 
-  if (range.everyWeekday?.length) {
-    return `weekly on ${range.everyWeekday.map((day) => weekdayLabels[day] ?? String(day)).join(', ')}`;
+  if (weekInterval !== undefined) {
+    const intervalLabel = `every ${weekInterval} weeks`;
+
+    if (weekdays) {
+      return `${intervalLabel} on ${weekdays}`;
+    }
+
+    if (range.everyDate?.length) {
+      return `${intervalLabel} on days ${range.everyDate.join(', ')}`;
+    }
+
+    if (range.everyMonth?.length) {
+      return `${intervalLabel} in months ${range.everyMonth.join(', ')}`;
+    }
+
+    return intervalLabel;
+  }
+
+  if (weekdays) {
+    return `weekly on ${weekdays}`;
   }
 
   if (range.everyDate?.length) {
@@ -1036,7 +1071,8 @@ function hasRecurrencePattern(range: DateRange): boolean {
     range.everyWeekday?.length ||
     range.everyDate?.length ||
     range.everyMonth?.length ||
-    range.everyHour?.length,
+    range.everyHour?.length ||
+    getActiveWeekInterval(range) !== undefined,
   );
 }
 

@@ -1,0 +1,40 @@
+{
+  "description": "Every 2nd Tuesday: everyWeeks composes with everyWeekday, anchored on the Monday 2026-01-05",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Every 2nd Tuesday",
+    "everyWeekday": [2],
+    "everyWeeks": 2,
+    "weekAnchor": "2026-01-05"
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-06",
+      "expected": true
+    },
+    {
+      "date": "2026-01-20",
+      "expected": true
+    },
+    {
+      "date": "2026-02-03",
+      "expected": true
+    },
+    {
+      "date": "2026-01-13",
+      "expected": false
+    },
+    {
+      "date": "2026-01-07",
+      "expected": false
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-05",
+      "to": "2026-02-07",
+      "expectedDates": ["2026-01-06", "2026-01-20", "2026-02-03"]
+    }
+  ]
+}

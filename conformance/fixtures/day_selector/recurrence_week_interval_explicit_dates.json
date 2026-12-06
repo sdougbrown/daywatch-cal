@@ -1,0 +1,28 @@
+{
+  "description": "Explicit dates keep precedence over everyWeeks, so an inactive week still matches",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Explicit date with interval",
+    "dates": ["2026-01-13"],
+    "everyWeeks": 2,
+    "weekAnchor": "2026-01-05"
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-13",
+      "expected": true
+    },
+    {
+      "date": "2026-01-06",
+      "expected": false
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-12",
+      "to": "2026-01-14",
+      "expectedDates": ["2026-01-13"]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "description": "Every 2nd week with no weekAnchor: active weeks come from the default epoch Monday 1969-12-29",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Fortnightly chores",
+    "everyWeeks": 2,
+    "fromDate": "2026-01-05",
+    "toDate": "2026-01-18"
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-12",
+      "expected": true
+    },
+    {
+      "date": "2026-01-18",
+      "expected": true
+    },
+    {
+      "date": "2026-01-11",
+      "expected": false
+    },
+    {
+      "date": "2026-01-05",
+      "expected": false
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-01",
+      "to": "2026-01-31",
+      "expectedDates": [
+        "2026-01-12",
+        "2026-01-13",
+        "2026-01-14",
+        "2026-01-15",
+        "2026-01-16",
+        "2026-01-17",
+        "2026-01-18"
+      ]
+    }
+  ]
+}

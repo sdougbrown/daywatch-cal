@@ -1,0 +1,69 @@
+{
+  "description": "An ignored week interval leaves a continuous multi-day timed span intact",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Overnight shift with interval 1",
+    "everyWeeks": 1,
+    "weekAnchor": "2026-01-05",
+    "fromDate": "2026-01-05",
+    "toDate": "2026-01-18",
+    "startTime": "20:00",
+    "endTime": "06:00",
+    "duration": 600
+  },
+  "timeSlots": [
+    {
+      "date": "2026-01-05",
+      "expected": [
+        {
+          "startTime": "20:00",
+          "endTime": "24:00",
+          "duration": 240
+        }
+      ]
+    },
+    {
+      "date": "2026-01-06",
+      "expected": [
+        {
+          "startTime": "00:00",
+          "endTime": "24:00",
+          "duration": 1440
+        }
+      ]
+    },
+    {
+      "date": "2026-01-18",
+      "expected": [
+        {
+          "startTime": "00:00",
+          "endTime": "06:00",
+          "duration": 360
+        }
+      ]
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-05",
+      "to": "2026-01-18",
+      "expectedDates": [
+        "2026-01-05",
+        "2026-01-06",
+        "2026-01-07",
+        "2026-01-08",
+        "2026-01-09",
+        "2026-01-10",
+        "2026-01-11",
+        "2026-01-12",
+        "2026-01-13",
+        "2026-01-14",
+        "2026-01-15",
+        "2026-01-16",
+        "2026-01-17",
+        "2026-01-18"
+      ]
+    }
+  ]
+}

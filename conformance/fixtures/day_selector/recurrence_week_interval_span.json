@@ -1,0 +1,42 @@
+{
+  "description": "An active week interval narrows a multi-day timed span back to per-day time blocks",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Fortnightly overnight shift",
+    "everyWeeks": 2,
+    "weekAnchor": "2026-01-05",
+    "fromDate": "2026-01-05",
+    "toDate": "2026-01-18",
+    "startTime": "20:00",
+    "endTime": "06:00",
+    "duration": 600
+  },
+  "timeSlots": [
+    {
+      "date": "2026-01-06",
+      "expected": [
+        {
+          "startTime": "20:00",
+          "endTime": "06:00",
+          "duration": 600
+        }
+      ]
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-05",
+      "to": "2026-01-18",
+      "expectedDates": [
+        "2026-01-05",
+        "2026-01-06",
+        "2026-01-07",
+        "2026-01-08",
+        "2026-01-09",
+        "2026-01-10",
+        "2026-01-11"
+      ]
+    }
+  ]
+}

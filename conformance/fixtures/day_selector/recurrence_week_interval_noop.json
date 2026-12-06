@@ -1,0 +1,37 @@
+{
+  "description": "everyWeeks 1 is a no-op: every day matches even with a weekAnchor set",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Weekly despite interval 1",
+    "everyWeeks": 1,
+    "weekAnchor": "2026-01-12",
+    "fromDate": "2026-01-05",
+    "toDate": "2026-01-11"
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-05",
+      "expected": true
+    },
+    {
+      "date": "2026-01-11",
+      "expected": true
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-01",
+      "to": "2026-01-31",
+      "expectedDates": [
+        "2026-01-05",
+        "2026-01-06",
+        "2026-01-07",
+        "2026-01-08",
+        "2026-01-09",
+        "2026-01-10",
+        "2026-01-11"
+      ]
+    }
+  ]
+}

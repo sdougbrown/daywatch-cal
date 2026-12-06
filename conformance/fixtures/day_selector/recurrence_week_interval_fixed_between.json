@@ -1,0 +1,30 @@
+{
+  "description": "fixedBetween bypasses everyWeeks: the whole bounded window matches",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Fixed span with interval",
+    "fixedBetween": true,
+    "everyWeeks": 2,
+    "weekAnchor": "2026-01-05",
+    "fromDate": "2026-01-12",
+    "toDate": "2026-01-14"
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-13",
+      "expected": true
+    },
+    {
+      "date": "2026-01-11",
+      "expected": false
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-01",
+      "to": "2026-01-31",
+      "expectedDates": ["2026-01-12", "2026-01-13", "2026-01-14"]
+    }
+  ]
+}

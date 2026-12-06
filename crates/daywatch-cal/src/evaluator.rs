@@ -29,6 +29,8 @@ struct CompiledRange {
     dates_set: Option<HashSet<String>>,
     except_dates_set: Option<HashSet<String>>,
     except_between: Option<Vec<(String, String)>>,
+    week_interval: Option<u64>,
+    week_anchor: Option<String>,
     has_recurrence: bool,
     has_time_fields: bool,
     fixed_between: bool,
@@ -60,11 +62,34 @@ fn is_free_range(range: &DateRange) -> bool {
         || (range.transparency.is_none() && legacy_free)
 }
 
+/// Whether a day selector recurs on a schedule, without compiling it.
+/// A present-but-empty recurrence vector still counts, and an inactive week
+/// interval (absent, 1, or bypassed by `fixedBetween`) does not.
+/// `compile_range` stores this same answer on `CompiledRange::has_recurrence`.
+fn selector_has_recurrence(selector: &DaySelector) -> bool {
+    match selector {
+        DaySelector::Explicit { .. } | DaySelector::Range { .. } => false,
+        DaySelector::Recurrence {
+            every_weekday,
+            every_date,
+            every_month,
+            every_weeks,
+            fixed_between,
+            ..
+        } => {
+            every_weekday.is_some()
+                || every_date.is_some()
+                || every_month.is_some()
+                || active_week_interval(*every_weeks, *fixed_between).is_some()
+        }
+    }
+}
+
 fn compile_range(range: &DateRange) -> CompiledRange {
     let mut weekday_mask = [false; 7];
     let mut date_mask = [false; 32];
     let mut month_mask = [false; 13];
-    let mut has_recurrence = false;
+    let has_recurrence = selector_has_recurrence(&range.day_selector);
 
     match &range.day_selector {
         DaySelector::Explicit {
@@ -87,7 +112,9 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                     .as_ref()
                     .map(|ed| HashSet::<String>::from_iter(ed.iter().cloned())),
                 except_between: except_between.clone(),
-                has_recurrence: false,
+                week_interval: None,
+                week_anchor: None,
+                has_recurrence,
                 has_time_fields: has_time_fields_inner(range),
                 fixed_between: false,
             }
@@ -96,6 +123,8 @@ fn compile_range(range: &DateRange) -> CompiledRange {
             every_weekday,
             every_date,
             every_month,
+            every_weeks,
+            week_anchor,
             from_date: _,
             to_date: _,
             fixed_between,
@@ -108,7 +137,6 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                         weekday_mask[w as usize] = true;
                     }
                 }
-                has_recurrence = true;
             }
             if let Some(days) = every_date {
                 for &d in days {
@@ -116,7 +144,6 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                         date_mask[d as usize] = true;
                     }
                 }
-                has_recurrence = true;
             }
             if let Some(months) = every_month {
                 for &m in months {
@@ -124,8 +151,9 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                         month_mask[m as usize] = true;
                     }
                 }
-                has_recurrence = true;
             }
+
+            let week_interval = active_week_interval(*every_weeks, *fixed_between);
 
             CompiledRange {
                 weekday_mask,
@@ -137,6 +165,8 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                     .as_ref()
                     .map(|ed| HashSet::<String>::from_iter(ed.iter().cloned())),
                 except_between: except_between.clone(),
+                week_interval,
+                week_anchor: week_interval.and(week_anchor.clone()),
                 has_recurrence,
                 has_time_fields: has_time_fields_inner(range),
                 fixed_between: *fixed_between,
@@ -158,10 +188,21 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                 .as_ref()
                 .map(|ed| HashSet::<String>::from_iter(ed.iter().cloned())),
             except_between: except_between.clone(),
-            has_recurrence: false,
+            week_interval: None,
+            week_anchor: None,
+            has_recurrence,
             has_time_fields: has_time_fields_inner(range),
             fixed_between: *fixed_between,
         },
+    }
+}
+
+/// The active week interval: absent or 1 is a no-op, and `fixedBetween`
+/// bypasses the interval entirely.
+fn active_week_interval(every_weeks: Option<u64>, fixed_between: bool) -> Option<u64> {
+    match every_weeks {
+        Some(weeks) if !fixed_between && weeks > 1 => Some(weeks),
+        _ => None,
     }
 }
 
@@ -216,6 +257,18 @@ fn is_date_excluded(date_str: &str, compiled: &CompiledRange) -> bool {
     }
 
     false
+}
+
+/// Whether `date_str` falls in an active week. Inactive weeks are those whose
+/// Monday-aligned `week_index` is not a multiple of the range's interval; an
+/// absent or no-op interval leaves every day active.
+fn is_in_active_week(date_str: &str, compiled: &CompiledRange) -> bool {
+    let interval = match compiled.week_interval {
+        Some(interval) => interval,
+        None => return true,
+    };
+    week_index(date_str, compiled.week_anchor.as_deref())
+        .is_some_and(|index| index.unsigned_abs() % interval == 0)
 }
 
 fn is_next_day(date_a: &str, date_b: &str) -> bool {
@@ -321,7 +374,7 @@ impl RangeEvaluator {
             }
         }
 
-        true
+        is_in_active_week(date, &compiled)
     }
 
     pub fn get_time_slots(&self, date: &str, range: &DateRange) -> Vec<TimeSlot> {
@@ -379,19 +432,20 @@ impl RangeEvaluator {
                     None => return slots,
                 };
 
-                // Continuous multi-day span (bounded range, no per-day repeat):
-                // one block from from_date@start_time to to_date@end_time. Interior
-                // days are fully occupied; the first and last days are partial.
-                // Applying the boundary times to every day (the single-block branch
-                // below) would collapse the span to a zero-width point per day and
-                // hide every overlap.
-                let span_bounds = if repeat_every.is_none() {
-                    match &range.day_selector {
-                        DaySelector::Range {
-                            from_date: Some(fd),
-                            to_date: Some(td),
-                            ..
-                        } => match duration {
+                // A continuous multi-day span (bounded range, no per-day
+                // repeat): one block from from_date@start_time to
+                // to_date@end_time. Interior days are fully occupied; the first
+                // and last days are partial. Applying the boundary times to
+                // every day (the single-block branch below) would collapse the
+                // span to a zero-width point per day and hide every overlap.
+                // Any recurrence — a week interval or a weekday/date/month
+                // selector — narrows the range to per-day blocks, so the span
+                // path is skipped there.
+                let span_bounds = if repeat_every.is_none()
+                    && !selector_has_recurrence(&range.day_selector)
+                {
+                    match get_bounds(range) {
+                        (Some(fd), Some(td)) => match duration {
                             Some(d) if fd != td && time_to_minutes(&resolved_start) + *d > 1440 => {
                                 Some((fd, td))
                             }
@@ -404,12 +458,12 @@ impl RangeEvaluator {
                 };
 
                 if let Some((fd, td)) = span_bounds {
-                    let start_t = if date == fd.as_str() {
+                    let start_t = if date == fd {
                         resolved_start.clone()
                     } else {
                         "00:00".to_string()
                     };
-                    let end_t = if date == td.as_str() {
+                    let end_t = if date == td {
                         match end_time {
                             Some(et) => self
                                 .resolve_time(date, et, range.timezone.as_deref())
@@ -1109,26 +1163,25 @@ impl RangeEvaluator {
                 .collect();
         }
 
-        if compiled.date_mask.iter().any(|&x| x) {
-            return self.generate_candidate_days_by_day_of_month(from_nd, to_nd, &compiled);
+        let mut days = if compiled.date_mask.iter().any(|&x| x) {
+            self.generate_candidate_days_by_day_of_month(from_nd, to_nd, &compiled)
+        } else if compiled.weekday_mask.iter().any(|&x| x) {
+            self.generate_candidate_days_by_weekday(from_nd, to_nd, &compiled)
+        } else if compiled.month_mask.iter().any(|&x| x) {
+            self.generate_candidate_days_by_month(from_nd, to_nd, &compiled)
+        } else {
+            date_range(from_nd, to_nd)
+                .into_iter()
+                .map(format_date)
+                .filter(|day| !is_date_excluded(day, &compiled))
+                .collect()
+        };
+
+        if compiled.week_interval.is_some() {
+            days.retain(|day| is_in_active_week(day, &compiled));
         }
 
-        if compiled.weekday_mask.iter().any(|&x| x) {
-            return self.generate_candidate_days_by_weekday(from_nd, to_nd, &compiled);
-        }
-
-        if compiled.month_mask.iter().any(|&x| x) {
-            return self.generate_candidate_days_by_month(from_nd, to_nd, &compiled);
-        }
-
-        let all_days: Vec<String> = date_range(from_nd, to_nd)
-            .into_iter()
-            .map(format_date)
-            .collect();
-        all_days
-            .into_iter()
-            .filter(|day| self.is_date_in_range(day, range))
-            .collect()
+        days
     }
 
     fn generate_candidate_days_by_day_of_month(
@@ -1386,6 +1439,8 @@ mod tests {
                 every_weekday: Some(vec![1]), // Monday
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-01")),
                 to_date: Some(day("2026-03-31")),
                 fixed_between: false,
@@ -1409,6 +1464,8 @@ mod tests {
                 every_weekday: None,
                 every_date: Some(vec![15]),
                 every_month: Some(vec![3]),
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-01-01")),
                 to_date: Some(day("2026-12-31")),
                 fixed_between: false,
@@ -1420,6 +1477,162 @@ mod tests {
         assert!(ev.is_date_in_range("2026-03-15", &range));
         assert!(!ev.is_date_in_range("2026-03-14", &range));
         assert!(!ev.is_date_in_range("2026-04-15", &range));
+    }
+
+    #[test]
+    fn test_every_weeks_matches_active_weeks_for_an_interval_only_range() {
+        let ev = evaluator();
+        let range = make_range(
+            "1",
+            "test",
+            DaySelector::Recurrence {
+                every_weekday: None,
+                every_date: None,
+                every_month: None,
+                every_weeks: Some(2),
+                week_anchor: Some(day("2026-01-05")),
+                from_date: Some(day("2026-01-05")),
+                to_date: Some(day("2026-01-18")),
+                fixed_between: false,
+                except_dates: None,
+                except_between: None,
+            },
+            None,
+        );
+        let from = parse_date("2026-01-01").unwrap();
+        let to = parse_date("2026-01-31").unwrap();
+        let dates: Vec<String> = ev
+            .expand(&range, from, to)
+            .into_iter()
+            .map(|occurrence| occurrence.date)
+            .collect();
+        assert_eq!(
+            dates,
+            vec![
+                day("2026-01-05"),
+                day("2026-01-06"),
+                day("2026-01-07"),
+                day("2026-01-08"),
+                day("2026-01-09"),
+                day("2026-01-10"),
+                day("2026-01-11"),
+            ]
+        );
+        assert!(ev.is_date_in_range("2026-01-11", &range)); // Sunday edge
+        assert!(!ev.is_date_in_range("2026-01-12", &range)); // Monday edge
+    }
+
+    #[test]
+    fn test_every_weeks_composes_with_every_weekday() {
+        let ev = evaluator();
+        // Every 2nd Tuesday, anchored on the Monday 2026-01-05.
+        let range = make_range(
+            "1",
+            "test",
+            DaySelector::Recurrence {
+                every_weekday: Some(vec![2]),
+                every_date: None,
+                every_month: None,
+                every_weeks: Some(2),
+                week_anchor: Some(day("2026-01-05")),
+                from_date: None,
+                to_date: None,
+                fixed_between: false,
+                except_dates: None,
+                except_between: None,
+            },
+            None,
+        );
+        let from = parse_date("2026-01-05").unwrap();
+        let to = parse_date("2026-02-07").unwrap();
+        let dates: Vec<String> = ev
+            .expand(&range, from, to)
+            .into_iter()
+            .map(|occurrence| occurrence.date)
+            .collect();
+        assert_eq!(
+            dates,
+            vec![day("2026-01-06"), day("2026-01-20"), day("2026-02-03")]
+        );
+        assert!(!ev.is_date_in_range("2026-01-13", &range));
+    }
+
+    #[test]
+    fn test_every_weeks_agrees_between_is_date_in_range_and_expand() {
+        let ev = evaluator();
+        // 2026-01-07 is a Wednesday; its week starts Monday 2026-01-05.
+        let range = make_range(
+            "1",
+            "test",
+            DaySelector::Recurrence {
+                every_weekday: Some(vec![1, 3, 5]),
+                every_date: None,
+                every_month: None,
+                every_weeks: Some(2),
+                week_anchor: Some(day("2026-01-07")),
+                from_date: None,
+                to_date: None,
+                fixed_between: false,
+                except_dates: Some(vec![day("2026-01-09")]),
+                except_between: Some(vec![(day("2026-01-19"), day("2026-01-21"))]),
+            },
+            None,
+        );
+        let from = parse_date("2025-12-22").unwrap();
+        let to = parse_date("2026-02-15").unwrap();
+        let matched: HashSet<String> = ev
+            .expand(&range, from, to)
+            .into_iter()
+            .map(|occurrence| occurrence.date)
+            .collect();
+
+        for date in date_range(from, to) {
+            let date = format_date(date);
+            assert_eq!(
+                ev.is_date_in_range(&date, &range),
+                matched.contains(&date),
+                "is_date_in_range and expand disagree on {}",
+                date
+            );
+        }
+
+        assert!(matched.contains("2026-01-05")); // active week Monday
+        assert!(!matched.contains("2026-01-09")); // excluded Friday
+        assert!(!matched.contains("2026-01-12")); // inactive week Monday
+    }
+
+    #[test]
+    fn test_every_weeks_is_ignored_when_fixed_between() {
+        let ev = evaluator();
+        let range = make_range(
+            "1",
+            "test",
+            DaySelector::Recurrence {
+                every_weekday: Some(vec![2]),
+                every_date: None,
+                every_month: None,
+                every_weeks: Some(2),
+                week_anchor: Some(day("2026-01-05")),
+                from_date: Some(day("2026-01-12")),
+                to_date: Some(day("2026-01-14")),
+                fixed_between: true,
+                except_dates: None,
+                except_between: None,
+            },
+            None,
+        );
+        let from = parse_date("2026-01-01").unwrap();
+        let to = parse_date("2026-01-31").unwrap();
+        let dates: Vec<String> = ev
+            .expand(&range, from, to)
+            .into_iter()
+            .map(|occurrence| occurrence.date)
+            .collect();
+        assert_eq!(
+            dates,
+            vec![day("2026-01-12"), day("2026-01-13"), day("2026-01-14"),]
+        );
+        assert!(ev.is_date_in_range("2026-01-13", &range));
     }
 
     #[test]
@@ -1504,6 +1717,8 @@ mod tests {
                 every_weekday: Some(vec![1]),
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-10")),
                 to_date: Some(day("2026-03-14")),
                 fixed_between: true,
@@ -1577,6 +1792,8 @@ mod tests {
                 every_weekday: None,
                 every_date: Some(vec![15]),
                 every_month: Some(vec![4]),
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-10")),
                 to_date: Some(day("2026-03-14")),
                 fixed_between: true,
@@ -1705,6 +1922,8 @@ mod tests {
                 every_weekday: Some(vec![1]),
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-01")),
                 to_date: Some(day("2026-03-07")),
                 fixed_between: false,
@@ -2555,6 +2774,8 @@ mod tests {
                 every_weekday: Some(vec![1]), // Monday
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-01")),
                 to_date: Some(day("2026-03-31")),
                 fixed_between: false,
@@ -2575,6 +2796,8 @@ mod tests {
                 every_weekday: Some(vec![1]), // Monday
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-01")),
                 to_date: Some(day("2026-03-31")),
                 fixed_between: false,
@@ -2868,6 +3091,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]), // Mon-Fri
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-02")),
                 to_date: Some(day("2026-03-13")),
                 fixed_between: false,
@@ -2896,6 +3121,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-02")),
                 to_date: Some(day("2026-03-13")),
                 fixed_between: false,
@@ -2911,6 +3138,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-02")),
                 to_date: Some(day("2026-03-06")),
                 fixed_between: false,
@@ -2945,6 +3174,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-02")),
                 to_date: Some(day("2026-03-06")),
                 fixed_between: false,
@@ -2960,6 +3191,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-02")),
                 to_date: Some(day("2026-03-06")),
                 fixed_between: false,
@@ -2975,6 +3208,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some(day("2026-03-02")),
                 to_date: Some(day("2026-03-04")),
                 fixed_between: false,

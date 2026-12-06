@@ -1,0 +1,45 @@
+{
+  "description": "Every 2nd week before the anchor: signed week indices keep parity for earlier weeks",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Fortnightly before anchor",
+    "everyWeeks": 2,
+    "weekAnchor": "2026-01-05",
+    "fromDate": "2025-12-22",
+    "toDate": "2026-01-04"
+  },
+  "isDateInRange": [
+    {
+      "date": "2025-12-22",
+      "expected": true
+    },
+    {
+      "date": "2025-12-28",
+      "expected": true
+    },
+    {
+      "date": "2025-12-29",
+      "expected": false
+    },
+    {
+      "date": "2026-01-04",
+      "expected": false
+    }
+  ],
+  "expand": [
+    {
+      "from": "2025-12-01",
+      "to": "2026-01-31",
+      "expectedDates": [
+        "2025-12-22",
+        "2025-12-23",
+        "2025-12-24",
+        "2025-12-25",
+        "2025-12-26",
+        "2025-12-27",
+        "2025-12-28"
+      ]
+    }
+  ]
+}

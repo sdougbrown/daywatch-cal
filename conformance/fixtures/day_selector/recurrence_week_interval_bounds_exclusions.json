@@ -1,0 +1,55 @@
+{
+  "description": "Every 2nd week keeps fromDate/toDate bounds and both exclusion forms",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Fortnightly with exclusions",
+    "everyWeeks": 2,
+    "weekAnchor": "2026-01-05",
+    "fromDate": "2026-01-06",
+    "toDate": "2026-01-17",
+    "exceptDates": ["2026-01-08"],
+    "exceptBetween": [["2026-01-10", "2026-01-11"]]
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-06",
+      "expected": true
+    },
+    {
+      "date": "2026-01-07",
+      "expected": true
+    },
+    {
+      "date": "2026-01-09",
+      "expected": true
+    },
+    {
+      "date": "2026-01-08",
+      "expected": false
+    },
+    {
+      "date": "2026-01-10",
+      "expected": false
+    },
+    {
+      "date": "2026-01-13",
+      "expected": false
+    },
+    {
+      "date": "2026-01-05",
+      "expected": false
+    },
+    {
+      "date": "2026-01-18",
+      "expected": false
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-01",
+      "to": "2026-01-31",
+      "expectedDates": ["2026-01-06", "2026-01-07", "2026-01-09"]
+    }
+  ]
+}

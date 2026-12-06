@@ -66,6 +66,23 @@ pub(crate) fn date_range(from: NaiveDate, to: NaiveDate) -> Vec<NaiveDate> {
     dates
 }
 
+fn epoch_week_index(date: &str) -> Option<i64> {
+    let date = parse_date(date)?;
+    let epoch_monday = NaiveDate::from_ymd_opt(1969, 12, 29)?;
+    Some((date - epoch_monday).num_days().div_euclid(7))
+}
+
+/// Signed Monday-aligned week index for a "YYYY-MM-DD" date. Week 0 is the
+/// week containing `anchor` (default 1969-12-29), aligned to its Monday; dates
+/// in earlier weeks are negative.
+pub(crate) fn week_index(date: &str, anchor: Option<&str>) -> Option<i64> {
+    let anchor_index = match anchor {
+        Some(anchor) => epoch_week_index(anchor)?,
+        None => 0,
+    };
+    Some(epoch_week_index(date)? - anchor_index)
+}
+
 pub(crate) fn days_in_month(year: i32, month: u32) -> u32 {
     let (next_year, next_month) = if month == 12 {
         (year + 1, 1u32)
@@ -163,6 +180,39 @@ mod tests {
     #[test]
     fn test_days_in_month_december() {
         assert_eq!(days_in_month(2026, 12), 31);
+    }
+
+    #[test]
+    fn test_week_index_default_epoch_monday() {
+        assert_eq!(week_index("1969-12-29", None), Some(0));
+        assert_eq!(week_index("1970-01-01", None), Some(0));
+        assert_eq!(week_index("1970-01-04", None), Some(0)); // Sunday edge
+        assert_eq!(week_index("1970-01-05", None), Some(1)); // Monday edge
+        assert_eq!(week_index("1970-01-11", None), Some(1));
+    }
+
+    #[test]
+    fn test_week_index_is_signed_before_the_anchor() {
+        assert_eq!(week_index("1969-12-28", Some("1969-12-29")), Some(-1));
+        assert_eq!(week_index("1969-12-22", Some("1969-12-29")), Some(-1));
+        assert_eq!(week_index("2025-12-22", Some("2026-01-05")), Some(-2));
+        assert_eq!(week_index("2025-12-29", Some("2026-01-05")), Some(-1));
+        assert_eq!(week_index("2026-01-04", Some("2026-01-05")), Some(-1));
+    }
+
+    #[test]
+    fn test_week_index_aligns_a_non_monday_anchor_to_its_monday() {
+        // 2026-01-07 is a Wednesday; its week starts Monday 2026-01-05.
+        assert_eq!(week_index("2026-01-05", Some("2026-01-07")), Some(0));
+        assert_eq!(week_index("2026-01-07", Some("2026-01-07")), Some(0));
+        assert_eq!(week_index("2026-01-11", Some("2026-01-07")), Some(0)); // Sunday edge
+        assert_eq!(week_index("2026-01-12", Some("2026-01-07")), Some(1)); // Monday edge
+    }
+
+    #[test]
+    fn test_week_index_rejects_unparseable_dates() {
+        assert_eq!(week_index("not-a-date", None), None);
+        assert_eq!(week_index("2026-01-05", Some("not-a-date")), None);
     }
 
     #[test]

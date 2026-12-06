@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::time::parse_date;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DaySelector {
@@ -17,6 +19,16 @@ pub enum DaySelector {
         every_date: Option<Vec<u8>>,
         #[serde(rename = "everyMonth", skip_serializing_if = "Option::is_none")]
         every_month: Option<Vec<u8>>,
+        /// Recurrence interval in weeks: values greater than 1 select every
+        /// Nth week (AND-combined with the other day selectors); absent or 1
+        /// is a no-op.
+        #[serde(rename = "everyWeeks", skip_serializing_if = "Option::is_none")]
+        every_weeks: Option<u64>,
+        /// Anchor date (`YYYY-MM-DD`) for `every_weeks`. The Monday-aligned
+        /// week containing it is week 0; the default is the week containing
+        /// 1969-12-29. Ignored when `every_weeks` is absent or 1.
+        #[serde(rename = "weekAnchor", skip_serializing_if = "Option::is_none")]
+        week_anchor: Option<String>,
         #[serde(rename = "fromDate", skip_serializing_if = "Option::is_none")]
         from_date: Option<String>,
         #[serde(rename = "toDate", skip_serializing_if = "Option::is_none")]
@@ -101,6 +113,17 @@ pub struct DateRange {
     pub metadata: Option<serde_json::Value>,
 }
 
+/// Strict `YYYY-MM-DD` check: zero-padded and a real calendar date.
+fn is_date_only(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 10
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+        && parse_date(value).is_some()
+}
+
 impl<'de> Deserialize<'de> for DateRange {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -145,6 +168,34 @@ impl<'de> Deserialize<'de> for DateRange {
             .map(|v| serde_json::from_value(v).map_err(Error::custom))
             .transpose()?
             .unwrap_or(false);
+
+        // Week-interval fields are validated before selector precedence is
+        // resolved, so a malformed value is refused even when another selector
+        // or fixedBetween overrides it.
+        let every_weeks: Option<u64> = match map.get("everyWeeks") {
+            Some(value) => Some(
+                value
+                    .as_u64()
+                    .or_else(|| {
+                        let number = value.as_f64()?;
+                        (number.fract() == 0.0 && number > 0.0 && number < u64::MAX as f64)
+                            .then_some(number as u64)
+                    })
+                    .filter(|weeks| *weeks > 0)
+                    .ok_or_else(|| Error::custom("everyWeeks must be a positive integer"))?,
+            ),
+            None => None,
+        };
+        let week_anchor: Option<String> = match map.get("weekAnchor") {
+            Some(value) => Some(
+                value
+                    .as_str()
+                    .filter(|anchor| is_date_only(anchor))
+                    .ok_or_else(|| Error::custom("weekAnchor must be YYYY-MM-DD"))?
+                    .to_string(),
+            ),
+            None => None,
+        };
 
         // Plain JSON is flat like the TS DateRange shape. Preserve the
         // evaluator's selector precedence when mapping it into Rust variants.
@@ -199,6 +250,8 @@ impl<'de> Deserialize<'de> for DateRange {
         } else if map.contains_key("everyWeekday")
             || map.contains_key("everyDate")
             || map.contains_key("everyMonth")
+            || map.contains_key("everyWeeks")
+            || map.contains_key("weekAnchor")
         {
             let every_weekday: Option<Vec<u8>> = map
                 .get("everyWeekday")
@@ -239,6 +292,8 @@ impl<'de> Deserialize<'de> for DateRange {
                 every_weekday,
                 every_date,
                 every_month,
+                every_weeks,
+                week_anchor,
                 from_date,
                 to_date,
                 fixed_between,
@@ -494,6 +549,8 @@ mod tests {
                 every_weekday: Some(vec![1, 3, 5]),
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some("2026-01-01".to_string()),
                 to_date: Some("2026-12-31".to_string()),
                 fixed_between: false,
@@ -631,6 +688,8 @@ mod tests {
                 every_weekday: Some(vec![1, 3, 5]),
                 every_date: None,
                 every_month: None,
+                every_weeks: None,
+                week_anchor: None,
                 from_date: Some("2026-01-01".to_string()),
                 to_date: Some("2026-12-31".to_string()),
                 fixed_between: false,
@@ -1002,5 +1061,164 @@ mod tests {
     fn deser_transparency_rejects_unknown_strings() {
         let json = r#"{"id": "1", "label": "t", "dates": ["2026-03-21"], "transparency": "free"}"#;
         assert!(serde_json::from_str::<DateRange>(json).is_err());
+    }
+
+    #[test]
+    fn deser_plain_json_recurrence_week_interval() {
+        let json = r#"{
+            "id": "11",
+            "label": "Fortnightly",
+            "everyWeekday": [2],
+            "everyWeeks": 2,
+            "weekAnchor": "2026-01-05"
+        }"#;
+        let dr: DateRange = serde_json::from_str(json).unwrap();
+        if let DaySelector::Recurrence {
+            every_weekday,
+            every_weeks,
+            week_anchor,
+            ..
+        } = &dr.day_selector
+        {
+            assert_eq!(every_weekday, &Some(vec![2]));
+            assert_eq!(every_weeks, &Some(2));
+            assert_eq!(week_anchor.as_deref(), Some("2026-01-05"));
+        } else {
+            panic!("Expected Recurrence variant");
+        }
+    }
+
+    #[test]
+    fn deser_plain_json_week_interval_without_other_selectors() {
+        let json = r#"{
+            "id": "12",
+            "label": "Fortnightly",
+            "everyWeeks": 2,
+            "fromDate": "2026-01-05",
+            "toDate": "2026-01-18"
+        }"#;
+        let dr: DateRange = serde_json::from_str(json).unwrap();
+        if let DaySelector::Recurrence {
+            every_weekday,
+            every_weeks,
+            week_anchor,
+            from_date,
+            ..
+        } = &dr.day_selector
+        {
+            assert_eq!(every_weekday, &None);
+            assert_eq!(every_weeks, &Some(2));
+            assert_eq!(week_anchor, &None);
+            assert_eq!(from_date.as_deref(), Some("2026-01-05"));
+        } else {
+            panic!("Expected Recurrence variant");
+        }
+    }
+
+    #[test]
+    fn roundtrip_recurrence_week_interval() {
+        let dr = DateRange {
+            id: "13".to_string(),
+            label: "Fortnightly".to_string(),
+            title: None,
+            display_type: None,
+            day_selector: DaySelector::Recurrence {
+                every_weekday: Some(vec![2]),
+                every_date: None,
+                every_month: None,
+                every_weeks: Some(2),
+                week_anchor: Some("2026-01-05".to_string()),
+                from_date: Some("2026-01-01".to_string()),
+                to_date: Some("2026-12-31".to_string()),
+                fixed_between: false,
+                except_dates: None,
+                except_between: None,
+            },
+            time_selector: None,
+            timezone: None,
+            flexibility: None,
+            transparency: None,
+            event_type: None,
+            metadata: None,
+        };
+        let json = serde_json::to_string(&dr).unwrap();
+        let dr2: DateRange = serde_json::from_str(&json).unwrap();
+        assert_eq!(dr, dr2);
+    }
+
+    #[test]
+    fn serializes_recurrence_without_week_interval_keys() {
+        let json = r#"{
+            "id": "14",
+            "label": "MWF",
+            "everyWeekday": [1, 3, 5],
+            "fromDate": "2026-01-01",
+            "toDate": "2026-12-31"
+        }"#;
+        let dr: DateRange = serde_json::from_str(json).unwrap();
+        let serialized = serde_json::to_value(&dr).unwrap();
+        assert!(serialized.get("everyWeeks").is_none());
+        assert!(serialized.get("weekAnchor").is_none());
+    }
+
+    #[test]
+    fn deser_rejects_malformed_every_weeks() {
+        for every_weeks in ["0", "-1", "2.5", "\"2\"", "null"] {
+            let json = format!(
+                r#"{{"id": "1", "label": "t", "everyWeekday": [2], "everyWeeks": {}}}"#,
+                every_weeks
+            );
+            assert!(
+                serde_json::from_str::<DateRange>(&json).is_err(),
+                "everyWeeks {} should be refused",
+                every_weeks
+            );
+        }
+    }
+
+    #[test]
+    fn deser_rejects_malformed_week_anchor() {
+        for week_anchor in [
+            "\"2026-1-5\"",
+            "\"2026-02-30\"",
+            "\"05/01/2026\"",
+            "42",
+            "null",
+        ] {
+            let json = format!(
+                r#"{{"id": "1", "label": "t", "everyWeeks": 2, "weekAnchor": {}}}"#,
+                week_anchor
+            );
+            assert!(
+                serde_json::from_str::<DateRange>(&json).is_err(),
+                "weekAnchor {} should be refused",
+                week_anchor
+            );
+        }
+    }
+
+    #[test]
+    fn roundtrips_integral_and_wide_week_intervals() {
+        for (input, expected) in [("2.0", 2_u64), ("4294967296", 4294967296)] {
+            let json = format!(r#"{{"id":"1","label":"t","everyWeeks":{input}}}"#);
+            let range: DateRange = serde_json::from_str(&json).unwrap();
+            assert_eq!(serde_json::to_value(range).unwrap()["everyWeeks"], expected);
+        }
+    }
+
+    #[test]
+    fn deser_refuses_malformed_week_interval_despite_an_overriding_selector() {
+        for range in [
+            r#"{"id": "1", "label": "t", "dates": ["2026-01-13"], "everyWeeks": 0}"#,
+            r#"{"id": "1", "label": "t", "fixedBetween": true, "fromDate": "2026-01-12", "toDate": "2026-01-14", "everyWeeks": 0}"#,
+            r#"{"id": "1", "label": "t", "dates": ["2026-01-13"], "weekAnchor": "2026-1-5"}"#,
+            r#"{"id": "1", "label": "t", "fixedBetween": true, "fromDate": "2026-01-12", "toDate": "2026-01-14", "weekAnchor": "2026-1-5"}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<DateRange>(range).is_err(),
+                "{} should be refused",
+                range
+            );
+        }
     }
 }

@@ -62,11 +62,34 @@ fn is_free_range(range: &DateRange) -> bool {
         || (range.transparency.is_none() && legacy_free)
 }
 
+/// Whether a day selector recurs on a schedule, without compiling it.
+/// A present-but-empty recurrence vector still counts, and an inactive week
+/// interval (absent, 1, or bypassed by `fixedBetween`) does not.
+/// `compile_range` stores this same answer on `CompiledRange::has_recurrence`.
+fn selector_has_recurrence(selector: &DaySelector) -> bool {
+    match selector {
+        DaySelector::Explicit { .. } | DaySelector::Range { .. } => false,
+        DaySelector::Recurrence {
+            every_weekday,
+            every_date,
+            every_month,
+            every_weeks,
+            fixed_between,
+            ..
+        } => {
+            every_weekday.is_some()
+                || every_date.is_some()
+                || every_month.is_some()
+                || active_week_interval(*every_weeks, *fixed_between).is_some()
+        }
+    }
+}
+
 fn compile_range(range: &DateRange) -> CompiledRange {
     let mut weekday_mask = [false; 7];
     let mut date_mask = [false; 32];
     let mut month_mask = [false; 13];
-    let mut has_recurrence = false;
+    let has_recurrence = selector_has_recurrence(&range.day_selector);
 
     match &range.day_selector {
         DaySelector::Explicit {
@@ -91,7 +114,7 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                 except_between: except_between.clone(),
                 week_interval: None,
                 week_anchor: None,
-                has_recurrence: false,
+                has_recurrence,
                 has_time_fields: has_time_fields_inner(range),
                 fixed_between: false,
             }
@@ -114,7 +137,6 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                         weekday_mask[w as usize] = true;
                     }
                 }
-                has_recurrence = true;
             }
             if let Some(days) = every_date {
                 for &d in days {
@@ -122,7 +144,6 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                         date_mask[d as usize] = true;
                     }
                 }
-                has_recurrence = true;
             }
             if let Some(months) = every_month {
                 for &m in months {
@@ -130,7 +151,6 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                         month_mask[m as usize] = true;
                     }
                 }
-                has_recurrence = true;
             }
 
             let week_interval = active_week_interval(*every_weeks, *fixed_between);
@@ -147,7 +167,7 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                 except_between: except_between.clone(),
                 week_interval,
                 week_anchor: week_interval.and(week_anchor.clone()),
-                has_recurrence: has_recurrence || week_interval.is_some(),
+                has_recurrence,
                 has_time_fields: has_time_fields_inner(range),
                 fixed_between: *fixed_between,
             }
@@ -170,7 +190,7 @@ fn compile_range(range: &DateRange) -> CompiledRange {
             except_between: except_between.clone(),
             week_interval: None,
             week_anchor: None,
-            has_recurrence: false,
+            has_recurrence,
             has_time_fields: has_time_fields_inner(range),
             fixed_between: *fixed_between,
         },
@@ -418,10 +438,12 @@ impl RangeEvaluator {
                 // and last days are partial. Applying the boundary times to
                 // every day (the single-block branch below) would collapse the
                 // span to a zero-width point per day and hide every overlap.
-                // An active week interval narrows the range to a recurrence, so
-                // the span falls back to per-day blocks on active days.
-                let compiled = compile_range(range);
-                let span_bounds = if repeat_every.is_none() && !compiled.has_recurrence {
+                // Any recurrence — a week interval or a weekday/date/month
+                // selector — narrows the range to per-day blocks, so the span
+                // path is skipped there.
+                let span_bounds = if repeat_every.is_none()
+                    && !selector_has_recurrence(&range.day_selector)
+                {
                     match get_bounds(range) {
                         (Some(fd), Some(td)) => match duration {
                             Some(d) if fd != td && time_to_minutes(&resolved_start) + *d > 1440 => {

@@ -1,8 +1,14 @@
-import { getDayOfWeek, isFreeRange, weekIndex, type DateRange } from '@daywatch/cal';
+import {
+  getActiveWeekInterval,
+  getDayOfWeek,
+  isFreeRange,
+  weekIndex,
+  type DateRange,
+} from '@daywatch/cal';
 import ICAL from 'ical.js';
 
 import { DEFAULT_PRODID } from './constants.js';
-import { buildRRuleFromDateRange, getWeekInterval, getWeeklyWeekdays } from './rrule-mapping.js';
+import { buildRRuleFromDateRange, getWeeklyWeekdays } from './rrule-mapping.js';
 
 interface GenerateOptions {
   calendarName?: string;
@@ -61,7 +67,7 @@ function hasRecurrence(range: DateRange): boolean {
     range.everyWeekday?.length ||
     range.everyDate?.length ||
     range.everyMonth?.length ||
-    getWeekInterval(range) !== undefined,
+    getActiveWeekInterval(range) !== undefined,
   );
 }
 
@@ -120,7 +126,7 @@ function firstMatchingDate(
  * or truncate the schedule.
  */
 function resolveWeeklyIntervalAnchor(range: DateRange): WeeklyIntervalAnchor {
-  const everyWeeks = getWeekInterval(range);
+  const everyWeeks = getActiveWeekInterval(range);
   if (everyWeeks === undefined) {
     return { kind: 'not-applicable' };
   }

@@ -1,4 +1,4 @@
-import type { DateRange } from '@daywatch/cal';
+import { getActiveWeekInterval, type DateRange } from '@daywatch/cal';
 import ICAL from 'ical.js';
 
 import { ALL_WEEKDAYS, ICAL_TO_RANGE_WEEKDAY, RANGE_TO_ICAL_WEEKDAY } from './constants.js';
@@ -196,14 +196,6 @@ export function mapRRuleToDateRangeFields(rule: Recur, dtstart: Time): MapRRuleR
   }
 }
 
-export function getWeekInterval(range: DateRange): number | undefined {
-  if (range.fixedBetween || range.dates?.length) {
-    return undefined;
-  }
-
-  return range.everyWeeks !== undefined && range.everyWeeks > 1 ? range.everyWeeks : undefined;
-}
-
 export function getWeeklyWeekdays(range: DateRange): number[] {
   const weekdays = range.everyWeekday?.length ? [...range.everyWeekday] : [...ALL_WEEKDAYS];
   return weekdays.sort((a, b) => a - b);
@@ -243,7 +235,7 @@ function getUntilTime(range: DateRange): Time {
 }
 
 export function buildRRuleFromDateRange(range: DateRange): Recur | null {
-  const weekInterval = getWeekInterval(range);
+  const weekInterval = getActiveWeekInterval(range);
   let data: Parameters<typeof ICAL.Recur.fromData>[0] | null = null;
 
   if (range.fixedBetween) {

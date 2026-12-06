@@ -288,6 +288,288 @@ describe('RangeEvaluator', () => {
     });
   });
 
+  describe('everyWeeks — every Nth week recurrence', () => {
+    it('is a no-op when absent or 1, even with a weekAnchor', () => {
+      const allWeek = [
+        '2026-01-05',
+        '2026-01-06',
+        '2026-01-07',
+        '2026-01-08',
+        '2026-01-09',
+        '2026-01-10',
+        '2026-01-11',
+      ];
+      const absent = makeRange({ fromDate: '2026-01-05', toDate: '2026-01-11' });
+      const one = makeRange({
+        fromDate: '2026-01-05',
+        toDate: '2026-01-11',
+        everyWeeks: 1,
+        weekAnchor: '2026-01-12',
+      });
+
+      for (const range of [absent, one]) {
+        expect(utcEvaluator.getMatchingDates(range, '2026-01-05', '2026-01-11')).toEqual(allWeek);
+        expect(utcEvaluator.isDateInRange('2026-01-11', range)).toBe(true);
+      }
+    });
+
+    it('matches every day in active weeks for a 2-week interval', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        fromDate: '2026-01-05',
+        toDate: '2026-01-18',
+      });
+
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-05', '2026-01-18')).toEqual([
+        '2026-01-05',
+        '2026-01-06',
+        '2026-01-07',
+        '2026-01-08',
+        '2026-01-09',
+        '2026-01-10',
+        '2026-01-11',
+      ]);
+      expect(utcEvaluator.isDateInRange('2026-01-11', range)).toBe(true); // Sunday edge
+      expect(utcEvaluator.isDateInRange('2026-01-12', range)).toBe(false); // Monday edge
+      expect(utcEvaluator.isDateInRange('2026-01-18', range)).toBe(false);
+    });
+
+    it('uses the default epoch Monday when no weekAnchor is given', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        fromDate: '2026-01-05',
+        toDate: '2026-01-18',
+      });
+
+      // 2026-01-05 is in the odd-numbered week 2923; 2026-01-12 starts week 2924.
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-05', '2026-01-18')).toEqual([
+        '2026-01-12',
+        '2026-01-13',
+        '2026-01-14',
+        '2026-01-15',
+        '2026-01-16',
+        '2026-01-17',
+        '2026-01-18',
+      ]);
+    });
+
+    it('handles weeks before the anchor with signed indices', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        fromDate: '2025-12-22',
+        toDate: '2026-01-04',
+      });
+
+      // Week -2 (Dec 22-28) is active; week -1 (Dec 29-Jan 4) is not.
+      expect(utcEvaluator.getMatchingDates(range, '2025-12-22', '2026-01-04')).toEqual([
+        '2025-12-22',
+        '2025-12-23',
+        '2025-12-24',
+        '2025-12-25',
+        '2025-12-26',
+        '2025-12-27',
+        '2025-12-28',
+      ]);
+    });
+
+    it('supports a 3-week interval', () => {
+      const range = makeRange({
+        everyWeeks: 3,
+        weekAnchor: '2026-01-05',
+        fromDate: '2026-01-05',
+        toDate: '2026-02-01',
+      });
+
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-05', '2026-02-01')).toEqual([
+        '2026-01-05',
+        '2026-01-06',
+        '2026-01-07',
+        '2026-01-08',
+        '2026-01-09',
+        '2026-01-10',
+        '2026-01-11',
+        '2026-01-26',
+        '2026-01-27',
+        '2026-01-28',
+        '2026-01-29',
+        '2026-01-30',
+        '2026-01-31',
+        '2026-02-01',
+      ]);
+    });
+
+    it('AND-combines everyWeeks with everyWeekday', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        everyWeekday: [2],
+      });
+
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-05', '2026-02-07')).toEqual([
+        '2026-01-06',
+        '2026-01-20',
+        '2026-02-03',
+      ]);
+      expect(utcEvaluator.isDateInRange('2026-01-13', range)).toBe(false);
+    });
+
+    it('AND-combines everyWeeks with everyDate', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        everyDate: [1],
+      });
+
+      // Mar 1 falls in inactive week 7; Apr 1 falls in active week 12.
+      expect(utcEvaluator.getMatchingDates(range, '2026-03-01', '2026-04-01')).toEqual([
+        '2026-04-01',
+      ]);
+    });
+
+    it('AND-combines everyWeeks with everyMonth', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        everyMonth: [2],
+      });
+
+      // February week 4 (Feb 2-8) is active; week 5 (Feb 9-15) is not.
+      expect(utcEvaluator.getMatchingDates(range, '2026-02-01', '2026-02-15')).toEqual([
+        '2026-02-02',
+        '2026-02-03',
+        '2026-02-04',
+        '2026-02-05',
+        '2026-02-06',
+        '2026-02-07',
+        '2026-02-08',
+      ]);
+    });
+
+    it('AND-combines everyWeeks with weekday, day-of-month, and month', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        everyWeekday: [1],
+        everyDate: [5, 19],
+        everyMonth: [1],
+      });
+
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-01', '2026-01-31')).toEqual([
+        '2026-01-05',
+        '2026-01-19',
+      ]);
+    });
+
+    it('keeps from/to bounds and exclusions', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        fromDate: '2026-01-06',
+        toDate: '2026-01-17',
+        exceptDates: ['2026-01-08'],
+        exceptBetween: [['2026-01-10', '2026-01-11']],
+      });
+
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-01', '2026-01-31')).toEqual([
+        '2026-01-06',
+        '2026-01-07',
+        '2026-01-09',
+      ]);
+      expect(utcEvaluator.isDateInRange('2026-01-08', range)).toBe(false);
+      expect(utcEvaluator.isDateInRange('2026-01-13', range)).toBe(false);
+    });
+
+    it('lets fixedBetween bypass everyWeeks', () => {
+      const range = makeRange({
+        fixedBetween: true,
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        fromDate: '2026-01-12',
+        toDate: '2026-01-14',
+      });
+
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-01', '2026-01-31')).toEqual([
+        '2026-01-12',
+        '2026-01-13',
+        '2026-01-14',
+      ]);
+      expect(utcEvaluator.isDateInRange('2026-01-13', range)).toBe(true);
+    });
+
+    it('lets explicit dates keep precedence over everyWeeks', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        dates: ['2026-01-13'],
+      });
+
+      expect(utcEvaluator.isDateInRange('2026-01-13', range)).toBe(true);
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-12', '2026-01-14')).toEqual([
+        '2026-01-13',
+      ]);
+    });
+
+    it('treats an active interval as recurrence for continuous timed spans', () => {
+      const span = {
+        fromDate: '2026-01-05',
+        toDate: '2026-01-18',
+        startTime: '20:00',
+        endTime: '06:00',
+        duration: 600,
+      };
+      const legacy = makeRange(span);
+      const withWeeks = makeRange({
+        ...span,
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+      });
+
+      // Without everyWeeks the range is one continuous multi-day block.
+      expect(utcEvaluator.getTimeSlots('2026-01-06', legacy)[0]).toMatchObject({
+        startTime: '00:00',
+        endTime: '24:00',
+      });
+      expect(
+        utcEvaluator.getTimeSlots('2026-01-13', { ...withWeeks, fixedBetween: true })[0],
+      ).toMatchObject({ startTime: '00:00', endTime: '24:00' });
+
+      // With everyWeeks it is a daily time block on active days only.
+      expect(utcEvaluator.getTimeSlots('2026-01-06', withWeeks)[0]).toMatchObject({
+        startTime: '20:00',
+        endTime: '06:00',
+      });
+      const dates = utcEvaluator
+        .expand(withWeeks, new Date(2026, 0, 5), new Date(2026, 0, 18))
+        .map((occurrence) => occurrence.date);
+      expect(dates).toEqual([
+        '2026-01-05',
+        '2026-01-06',
+        '2026-01-07',
+        '2026-01-08',
+        '2026-01-09',
+        '2026-01-10',
+        '2026-01-11',
+      ]);
+    });
+
+    it('keeps isDateInRange and getMatchingDates in agreement', () => {
+      const range = makeRange({
+        everyWeeks: 2,
+        weekAnchor: '2026-01-07',
+        everyWeekday: [1, 3, 5],
+        exceptDates: ['2026-01-09'],
+      });
+      const matched = new Set(utcEvaluator.getMatchingDates(range, '2026-01-05', '2026-01-18'));
+
+      for (let day = 5; day <= 18; day++) {
+        const date = `2026-01-${String(day).padStart(2, '0')}`;
+        expect(utcEvaluator.isDateInRange(date, range)).toBe(matched.has(date));
+      }
+    });
+  });
+
   describe('getTimeSlots — sub-day evaluation', () => {
     it('generates slots for everyHour', () => {
       const range = makeRange({

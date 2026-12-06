@@ -156,6 +156,23 @@ export function getDayOfWeek(dateStr: string): number {
   return new Date(year, month, day).getDay();
 }
 
+const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
+const EPOCH_WEEK_MONDAY = Date.parse('1969-12-29');
+
+function epochWeekIndex(date: string): number {
+  // ISO date-only strings parse at midnight UTC, independent of local DST.
+  return Math.floor((Date.parse(date) - EPOCH_WEEK_MONDAY) / MS_PER_WEEK);
+}
+
+/**
+ * Signed Monday-aligned week index for a "YYYY-MM-DD" date. Week 0 is the week
+ * containing `anchor` (default 1969-12-29), aligned to its Monday; dates in
+ * earlier weeks are negative.
+ */
+export function weekIndex(date: string, anchor?: string): number {
+  return epochWeekIndex(date) - (anchor === undefined ? 0 : epochWeekIndex(anchor));
+}
+
 /** Get the number of days in a given month (0-indexed month) */
 export function daysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import {
   RangeEvaluator,
   dateRange,
+  getActiveWeekInterval,
   isFreeRange,
   scoreSchedule,
   type DateRange,
@@ -954,19 +955,6 @@ function getFirstOrganizer(ranges: DateRange[]): OrganizerInfo | undefined {
   }
 
   return undefined;
-}
-
-/**
- * Week interval the evaluator actually applies. `fixedBetween` and explicit
- * dates short-circuit recurrence in core, so an interval declared alongside
- * either one never filters anything and must not be reported.
- */
-function getActiveWeekInterval(range: DateRange): number | undefined {
-  if (range.fixedBetween || range.dates?.length) {
-    return undefined;
-  }
-
-  return range.everyWeeks !== undefined && range.everyWeeks > 1 ? range.everyWeeks : undefined;
 }
 
 function buildRecurrenceSummary(range: DateRange): string | undefined {

@@ -167,6 +167,7 @@ This library carries identifiers (`rangeId`, `sourceId`), not colors or CSS. You
 - **`resolveDisplayType()`** — Auto-resolve display hints based on range type and view fidelity
 - **`fromDateRange()`** / **`expandToEvents()`** — Convert ranges to normalized `CalendarEvent[]`
 - **`computeEventPositions()`** — Standalone overlap detection for timeline views
+- **`getDayMinutes()`** — Compute an interval's start and end minutes on a day in an IANA timezone, using elapsed time across autumn DST folds
 
 ## License
 

@@ -331,6 +331,16 @@ export interface CalendarGridConfig {
 }
 
 /**
+ * Options for computeEventPositions().
+ */
+export interface ComputeEventPositionsOptions {
+  /** Calendar date (YYYY-MM-DD) to clip events against. When omitted, each event is measured on its own start date. */
+  date?: string;
+  /** IANA timezone for reading event wall times (e.g. "America/Chicago"). Default: runtime local timezone. */
+  timezone?: string;
+}
+
+/**
  * Configuration for TimelineGrid.
  */
 export interface TimelineGridConfig {
@@ -344,6 +354,8 @@ export interface TimelineGridConfig {
   intervalMinutes?: number;
   /** Normalized events for this day */
   events: CalendarEvent[];
+  /** IANA timezone for reading event wall times. Default: runtime local timezone */
+  userTimezone?: string;
 }
 
 /**

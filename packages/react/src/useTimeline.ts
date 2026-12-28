@@ -14,11 +14,12 @@ export interface UseTimelineResult {
  * Timeline hook — produces positioned timeline data for day views.
  */
 export function useTimeline(config: UseTimelineConfig): UseTimelineResult {
-  const { date, events, startHour, endHour, intervalMinutes } = config;
+  const { date, events, startHour, endHour, intervalMinutes, userTimezone } = config;
 
   const slots = useMemo(
-    () => buildTimelineModel({ date, events, startHour, endHour, intervalMinutes }).slots,
-    [date, events, startHour, endHour, intervalMinutes],
+    () =>
+      buildTimelineModel({ date, events, startHour, endHour, intervalMinutes, userTimezone }).slots,
+    [date, events, startHour, endHour, intervalMinutes, userTimezone],
   );
 
   return { slots };

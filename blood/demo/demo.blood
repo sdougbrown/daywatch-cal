@@ -1,9 +1,11 @@
-/// A trip form: two date inputs that limit each other, and a two-month range calendar.
+/// A trip form: two date inputs that limit each other, a two-month range calendar, and a date input
+/// near the bottom, whose calendar opens upward.
 namespace demo
 
 pub enum Msg {
     Depart(cal_ui.DateInputMsg)
     Return(cal_ui.DateInputMsg)
+    Remind(cal_ui.DateInputMsg)
     Range(cal_ui.CalendarMsg)
     Dismiss
     Dark
@@ -13,6 +15,7 @@ pub struct Model {
     today: std.time.Date
     depart: cal_ui.DateInput
     back: cal_ui.DateInput
+    remind: cal_ui.DateInput
     range: cal_ui.CalendarState
     selection: cal.Selection = .Empty
     dark: bool = false
@@ -24,6 +27,7 @@ pub fn Model.new(today: std.time.Date) -> Model {
         today
         depart: cal_ui.DateInput.new(.Some(std.time.add_days(today, 3)), open)
         back: cal_ui.DateInput.new(.None, open)
+        remind: cal_ui.DateInput.new(.None, open)
         range: cal_ui.CalendarState.at(today)
     }
 }
@@ -52,12 +56,18 @@ priv fn return_config(s: Model) -> cal_ui.CalendarConfig {
     cal_ui.CalendarConfig { today: s.today, rules: cal.DateRules { min: .Some(earliest) } }
 }
 
+/// A reminder can be no later than the departure.
+priv fn remind_config(s: Model) -> cal_ui.CalendarConfig {
+    cal_ui.CalendarConfig { today: s.today, rules: cal.DateRules { min: .Some(s.today), max: s.depart.value(depart_config(s)) } }
+}
+
 priv fn range_config(s: Model) -> cal_ui.CalendarConfig {
     cal_ui.CalendarConfig { today: s.today, months: 2, week_start: .Mon }
 }
 
 priv fn page_id() -> ui.Id { ui.key("root").child("page") }
 priv fn form_id(name: str) -> ui.Id { page_id().child("form").child(name).child("to").child("input") }
+priv fn remind_id() -> ui.Id { page_id().child("remind").child("to").child("input") }
 priv fn range_id() -> ui.Id { page_id().child("card").child("range").child("calendar") }
 
 pub fn draw(s: Model, mut v: ui.View<Msg>) {
@@ -65,7 +75,7 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
     let t = look.colors
     let root = v.style(ui.Style { bg: .Some(t.bg) })
     v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
-        if s.depart.open || s.back.open { cal_ui.dismiss_layer(mut v, "away", .Dismiss) }
+        if s.depart.open || s.back.open || s.remind.open { cal_ui.dismiss_layer(mut v, "away", .Dismiss) }
         v.col("page", ui.Box { gap: 22.0, pad: ui.Insets.all(28.0) }) { mut v =>
             v.row("head", ui.Box { align: .Center }) { mut v =>
                 v.text("title", "Plan a trip", v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(t.text) }))
@@ -102,6 +112,12 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
                     v.describe_live_polite()
                 }
             }
+            let remind = remind_config(s)
+            labelled(mut v, "remind", "Remind me", problem_text(s.remind, remind), t) { mut v =>
+                v.scope("to", |move m: cal_ui.DateInputMsg| -> Msg { .Remind(move m) }) { mut v =>
+                    cal_ui.date_input(mut v, "input", "Remind me", s.remind, remind, look, 220.0)
+                }
+            }
         }
     }
 }
@@ -135,7 +151,7 @@ priv fn event_dots(mut v: ui.View<cal_ui.CalendarMsg>, day: cal_ui.Day, count: u
 @inline
 priv fn labelled(mut v: ui.View<Msg>, key: str, label: str, problem: Option<str>, t: ui.Theme, body: |mut ui.View<Msg>| -> ()) {
     v.col(key, ui.Box { w: .Fixed { pt: 220.0 }, gap: 6.0 }) { mut v =>
-        v.text("label", label, v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(t.text) }))
+        v.text_box("label", label, .Fill, .Hug, v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(t.text) }))
         body(mut v)
         // Always there, so a problem does not move the page.
         let note = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_REGULAR), color: .Some(ui.Color.from_rgb(0xd64545u32, 1.0)) })
@@ -164,6 +180,7 @@ pub fn on(mut s: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.depart.open = false
             s.back.on(move m, return_config(s), form_id("return"), mut cmds)
         }
+        .Remind(m) => s.remind.on(move m, remind_config(s), remind_id(), mut cmds)
         .Range(m) => {
             let config = range_config(s)
             s.range.on(m, config, range_id(), mut cmds)
@@ -177,6 +194,7 @@ pub fn on(mut s: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .Dismiss => {
             if s.depart.open { s.depart.on(.Close, depart_config(s), form_id("depart"), mut cmds) }
             if s.back.open { s.back.on(.Close, return_config(s), form_id("return"), mut cmds) }
+            if s.remind.open { s.remind.on(.Close, remind_config(s), remind_id(), mut cmds) }
         }
         .Dark => s.dark = !s.dark
     }
@@ -187,6 +205,6 @@ pub fn main() -> u8 {
     provide { std.sys.Clock.Live, ui.WindowHost } {
         let now = std.time.Timestamp { ns: std.time.wall_ns() }
         let today = try { std.time.local(now)?.date } catch { std.sys.IoError { .. } => std.time.utc(now).date }
-        ui.run("Date input", 620.0, 640.0, Model.new(today), draw, on)
+        ui.run("Date input", 620.0, 680.0, Model.new(today), draw, on)
     }
 }

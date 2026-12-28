@@ -1,0 +1,47 @@
+{
+  "description": "A second click on the start date is ignored when same-day ranges are disallowed.",
+  "dateSelection": [
+    {
+      "config": {
+        "allowSameDay": false,
+        "resetOnThirdClick": true,
+        "blockedDates": []
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-12"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": "2026-04-12",
+            "preview": null
+          }
+        }
+      ]
+    }
+  ]
+}

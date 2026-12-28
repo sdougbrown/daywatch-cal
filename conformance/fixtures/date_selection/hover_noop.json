@@ -1,0 +1,58 @@
+{
+  "description": "Hover does nothing before the first click and after a range is complete.",
+  "dateSelection": [
+    {
+      "config": {
+        "allowSameDay": true,
+        "resetOnThirdClick": true,
+        "blockedDates": []
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "hover",
+            "date": "2026-04-08"
+          },
+          "expected": {
+            "start": null,
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-14"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": "2026-04-14",
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "hover",
+            "date": "2026-04-16"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": "2026-04-14",
+            "preview": null
+          }
+        }
+      ]
+    }
+  ]
+}

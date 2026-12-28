@@ -1,0 +1,192 @@
+/// A trip form: two date inputs that limit each other, and a two-month range calendar.
+namespace demo
+
+pub enum Msg {
+    Depart(cal_ui.DateInputMsg)
+    Return(cal_ui.DateInputMsg)
+    Range(cal_ui.CalendarMsg)
+    Dismiss
+    Dark
+}
+
+pub struct Model {
+    today: std.time.Date
+    depart: cal_ui.DateInput
+    back: cal_ui.DateInput
+    range: cal_ui.CalendarState
+    selection: cal.Selection = .Empty
+    dark: bool = false
+}
+
+pub fn Model.new(today: std.time.Date) -> Model {
+    let open = cal_ui.CalendarConfig { today }
+    Model {
+        today
+        depart: cal_ui.DateInput.new(.Some(std.time.add_days(today, 3)), open)
+        back: cal_ui.DateInput.new(.None, open)
+        range: cal_ui.CalendarState.at(today)
+    }
+}
+
+priv fn solid(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+
+/// daywatch's paper and gold rather than the kit's red.
+priv fn theme(dark: bool) -> ui.Theme {
+    if dark {
+        ui.Theme { bg: solid(0x15171cu32), surface: solid(0x1e2128u32), border: solid(0x343943u32), text: solid(0xf1eee6u32), muted: solid(0xa3a59eu32), subtle: solid(0x7c7f7au32), accent: solid(0xe5b04au32) }
+    } else {
+        ui.Theme { bg: solid(0xf6f2e9u32), surface: solid(0xfffdf8u32), border: solid(0xdcd5c6u32), text: solid(0x23262eu32), muted: solid(0x6b6a63u32), subtle: solid(0x8c897fu32), accent: solid(0x92610au32) }
+    }
+}
+
+/// Departures start today, and three days next week are sold out.
+priv fn depart_config(s: Model) -> cal_ui.CalendarConfig {
+    let sold_out: Vec<std.time.Date> = []
+    for i in 8..11u64 { sold_out.push(std.time.add_days(s.today, i.to_i64())) }
+    cal_ui.CalendarConfig { today: s.today, rules: cal.DateRules { min: .Some(s.today), blocked: sold_out } }
+}
+
+/// The return cannot be before the departure.
+priv fn return_config(s: Model) -> cal_ui.CalendarConfig {
+    let earliest = s.depart.value(depart_config(s)) ?? s.today
+    cal_ui.CalendarConfig { today: s.today, rules: cal.DateRules { min: .Some(earliest) } }
+}
+
+priv fn range_config(s: Model) -> cal_ui.CalendarConfig {
+    cal_ui.CalendarConfig { today: s.today, months: 2, week_start: .Mon }
+}
+
+priv fn page_id() -> ui.Id { ui.key("root").child("page") }
+priv fn form_id(name: str) -> ui.Id { page_id().child("form").child(name).child("to").child("input") }
+priv fn range_id() -> ui.Id { page_id().child("card").child("range").child("calendar") }
+
+pub fn draw(s: Model, mut v: ui.View<Msg>) {
+    let look = cal_ui.Look { colors: theme(s.dark) }
+    let t = look.colors
+    let root = v.style(ui.Style { bg: .Some(t.bg) })
+    v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
+        if s.depart.open || s.back.open { cal_ui.dismiss_layer(mut v, "away", .Dismiss) }
+        v.col("page", ui.Box { gap: 22.0, pad: ui.Insets.all(28.0) }) { mut v =>
+            v.row("head", ui.Box { align: .Center }) { mut v =>
+                v.text("title", "Plan a trip", v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(t.text) }))
+                v.describe_heading()
+                v.space()
+                let plain = v.style(ui.Style { font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center), radius: 7.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(t.text.with_alpha(0.08)), color: .Some(t.muted) })
+                v.button_box("dark", if s.dark { "Light" } else { "Dark" }, .Fixed { pt: 60.0 }, .Fixed { pt: 30.0 }, plain, .Dark)
+            }
+            v.row("form", ui.Box { gap: 20.0 }) { mut v =>
+                let depart = depart_config(s)
+                let back = return_config(s)
+                labelled(mut v, "depart", "Depart", problem_text(s.depart, depart), t) { mut v =>
+                    v.scope("to", |move m: cal_ui.DateInputMsg| -> Msg { .Depart(move m) }) { mut v =>
+                        cal_ui.date_input(mut v, "input", "Depart", s.depart, depart, look, 220.0)
+                    }
+                }
+                labelled(mut v, "return", "Return", problem_text(s.back, back), t) { mut v =>
+                    v.scope("to", |move m: cal_ui.DateInputMsg| -> Msg { .Return(move m) }) { mut v =>
+                        cal_ui.date_input(mut v, "input", "Return", s.back, back, look, 220.0)
+                    }
+                }
+            }
+            let card = v.style(ui.Style { radius: 16.0, bg: .Some(t.surface), border_w: 1.0, border: .Some(t.border) })
+            v.col("card", ui.Box { style: card, w: .Hug, gap: 12.0, pad: ui.Insets.xy(6.0, 18.0) }) { mut v =>
+                let config = range_config(s)
+                v.scope("range", |move m: cal_ui.CalendarMsg| -> Msg { .Range(m) }) { mut v =>
+                    cal_ui.calendar_with(mut v, "calendar", s.range, s.selection, config, look) { mut v, day =>
+                        cal_ui.day_face(mut v, day, look)
+                        event_dots(mut v, day, events_on(day.date), look)
+                    }
+                }
+                v.row("summary", ui.Box { pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+                    v.text("words", summary(s.selection), v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(t.muted) }))
+                    v.describe_live_polite()
+                }
+            }
+        }
+    }
+}
+
+priv fn problem_text(input: cal_ui.DateInput, config: cal_ui.CalendarConfig) -> Option<str> {
+    let .Some(problem) = input.problem(config) else { return .None }
+    .Some(problem.message(config.format))
+}
+
+/// Made-up events: up to three on some days.
+priv fn events_on(date: std.time.Date) -> u64 {
+    match date.day.to_u64() % 9 {
+        2 => 1
+        5 => 3
+        6 => 2
+        _ => 0
+    }
+}
+
+/// Dots under the day's number, as a planner would mark events. Returns what to say for them.
+priv fn event_dots(mut v: ui.View<cal_ui.CalendarMsg>, day: cal_ui.Day, count: u64, look: cal_ui.Look) -> str {
+    if count == 0 { return "" }
+    let ink = if day.selected { look.ink_on_accent() } else { look.colors.accent }
+    let dot = v.style(ui.Style { radius: 2.0, bg: .Some(ink) })
+    v.row("dots", ui.Box { w: .Fill, h: .Fill, gap: 2.0, align: .End, justify: .Center, pad: ui.Insets.xy(0.0, 6.0) }) { mut v =>
+        for i in 0..count { v.rect("dot${i}", ui.Box { style: dot, w: .Fixed { pt: 4.0 }, h: .Fixed { pt: 4.0 } }) }
+    }
+    if count == 1 { "1 event" } else { "${count} events" }
+}
+
+@inline
+priv fn labelled(mut v: ui.View<Msg>, key: str, label: str, problem: Option<str>, t: ui.Theme, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { w: .Fixed { pt: 220.0 }, gap: 6.0 }) { mut v =>
+        v.text("label", label, v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(t.text) }))
+        body(mut v)
+        // Always there, so a problem does not move the page.
+        let note = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_REGULAR), color: .Some(ui.Color.from_rgb(0xd64545u32, 1.0)) })
+        v.text_box("problem", problem ?? " ", .Fill, .Fixed { pt: 16.0 }, note)
+    }
+}
+
+priv fn summary(selection: cal.Selection) -> str {
+    match selection {
+        .Empty => "Pick the first day"
+        .Started { start, .. } => "From ${std.time.format_date(start)}. Pick the last day"
+        .Complete { start, end } => {
+            let days = std.time.days_from_civil(end) - std.time.days_from_civil(start) + 1
+            "${std.time.format_date(start)} to ${std.time.format_date(end)}, ${days} ${if days == 1 { "day" } else { "days" }}"
+        }
+    }
+}
+
+pub fn on(mut s: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Depart(m) => {
+            s.back.open = false
+            s.depart.on(move m, depart_config(s), form_id("depart"), mut cmds)
+        }
+        .Return(m) => {
+            s.depart.open = false
+            s.back.on(move m, return_config(s), form_id("return"), mut cmds)
+        }
+        .Range(m) => {
+            let config = range_config(s)
+            s.range.on(m, config, range_id(), mut cmds)
+            match m {
+                .Pick(date) => s.selection.click(date, config.rules, cal.SelectionPolicy {})
+                .Hover(date) => s.selection.hover(date, config.rules)
+                .Move { .. } | .PageKey(_) => s.selection.hover(s.range.cursor, config.rules)
+                _ => {}
+            }
+        }
+        .Dismiss => {
+            if s.depart.open { s.depart.on(.Close, depart_config(s), form_id("depart"), mut cmds) }
+            if s.back.open { s.back.on(.Close, return_config(s), form_id("return"), mut cmds) }
+        }
+        .Dark => s.dark = !s.dark
+    }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Clock.Live, ui.WindowHost } {
+        let now = std.time.Timestamp { ns: std.time.wall_ns() }
+        let today = try { std.time.local(now)?.date } catch { std.sys.IoError { .. } => std.time.utc(now).date }
+        ui.run("Date input", 620.0, 640.0, Model.new(today), draw, on)
+    }
+}

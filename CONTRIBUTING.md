@@ -24,6 +24,10 @@ Always run commands from the repo root through Yarn wrappers.
 | Format everything | `yarn format` |
 | Check formatting | `yarn format:check` |
 
+### Blood
+
+`blood/` needs Blood 0.0.26 and runs apart from Yarn: `cd blood && blood check && blood lint && blood test`.
+
 ### Single-package iteration
 
 Use package scripts via `yarn workspace`:

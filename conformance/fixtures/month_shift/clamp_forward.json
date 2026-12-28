@@ -1,0 +1,10 @@
+{
+  "description": "Advancing from the 31st clamps the day to the last day of a shorter target month.",
+  "shiftMonth": [
+    {
+      "date": "2026-01-31",
+      "delta": 1,
+      "expected": "2026-02-28"
+    }
+  ]
+}

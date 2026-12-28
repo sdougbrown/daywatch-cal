@@ -1,0 +1,15 @@
+{
+  "description": "Shifting by twelve months keeps the month and day in the adjacent year in both directions.",
+  "shiftMonth": [
+    {
+      "date": "2026-03-15",
+      "delta": 12,
+      "expected": "2027-03-15"
+    },
+    {
+      "date": "2026-03-15",
+      "delta": -12,
+      "expected": "2025-03-15"
+    }
+  ]
+}

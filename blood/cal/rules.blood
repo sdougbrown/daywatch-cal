@@ -1,0 +1,42 @@
+/// Which dates may be picked.
+namespace cal
+
+/// Limits on the dates a picker accepts. The default accepts every date.
+@derive(Eq, Show)
+pub struct DateRules {
+    /// Earliest date accepted.
+    pub min: Option<std.time.Date> = .None
+    /// Latest date accepted.
+    pub max: Option<std.time.Date> = .None
+    /// Single dates refused inside the limits.
+    pub blocked: Vec<std.time.Date> = []
+}
+
+/// Whether `date` may be picked.
+pub fn DateRules.allows(rules: DateRules, date: std.time.Date) -> bool {
+    rules.clamp(date) == date && !rules.blocked.contains(date)
+}
+
+/// Nearest date to `date` inside `min` and `max`. Ignores `blocked`.
+pub fn DateRules.clamp(rules: DateRules, date: std.time.Date) -> std.time.Date {
+    if rules.min is .Some(min) && date < min { return min }
+    if rules.max is .Some(max) && date > max { return max }
+    date
+}
+
+/// Furthest `DateRules.seek` looks before it gives up.
+priv const SEEK_LIMIT: u64 = 366
+
+/// First accepted date at `date`, or past it in steps of `step` days. `.None` when it runs past
+/// `min` or `max`, or finds nothing within 366 steps.
+pub fn DateRules.seek(rules: DateRules, date: std.time.Date, step: i64) -> Option<std.time.Date> {
+    let at = date
+    for _i in 0..SEEK_LIMIT {
+        if rules.allows(at) { return .Some(at) }
+        if rules.max is .Some(max) && step > 0 && at > max { return .None }
+        if rules.min is .Some(min) && step < 0 && at < min { return .None }
+        let .Some(next) = std.time.add_days_checked(at, step) else { return .None }
+        at = next
+    }
+    .None
+}

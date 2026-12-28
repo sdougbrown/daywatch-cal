@@ -1,0 +1,35 @@
+name: CI (Blood)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'blood/**'
+      - 'conformance/**'
+      - '.github/workflows/ci-blood.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'blood/**'
+      - 'conformance/**'
+      - '.github/workflows/ci-blood.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: blood
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o /tmp/blood-install.sh
+          sh /tmp/blood-install.sh --version 0.0.26
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - run: blood pkg fetch
+      - run: blood check
+      - run: blood lint
+      - run: blood test

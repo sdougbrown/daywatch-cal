@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Date input in Blood</title>
+<style>
+  body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: #e9e3d6; font: 14px system-ui, sans-serif; }
+  #surface { position: relative; width: min(100vw, 640px); height: 600px; overflow: hidden; border-radius: 18px; box-shadow: 0 10px 40px #0002; }
+  /* Blood draws its own focus. The host focuses this box only to hold the keyboard. */
+  #surface:focus { outline: none; }
+  /* The host draws fields as HTML inputs with one fixed ink. This grey reads on both themes. */
+  #surface input { color: #787d85; caret-color: currentColor; }
+  #error { color: #8e2f2f; padding: 0 20px; }
+</style>
+<main>
+  <div id="surface" data-height="600" role="group" aria-label="Date input demo">
+    <canvas id="back" aria-hidden="true"></canvas>
+    <canvas id="labels" aria-hidden="true"></canvas>
+    <div id="access"></div>
+  </div>
+  <p id="error" role="alert" hidden></p>
+</main>
+<script type="module" src="host.js"></script>
+</html>

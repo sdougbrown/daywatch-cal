@@ -1,0 +1,62 @@
+/// Date-range selection: two clicks pick a range, and hovering previews it.
+namespace cal
+
+/// A range being picked. Each variant holds only what that stage has, so an end without a
+/// start, or a preview of a finished range, cannot be written down.
+@derive(Copy, Eq, Show)
+pub enum Selection {
+    Empty
+    /// First date clicked. `preview` is the date last hovered since.
+    Started { start: std.time.Date, preview: Option<std.time.Date> }
+    /// Both dates clicked, with `start <= end`.
+    Complete { start: std.time.Date, end: std.time.Date }
+}
+
+/// How clicks turn into a range.
+@derive(Copy, Eq, Show)
+pub struct SelectionPolicy {
+    /// Accept a range whose start and end are the same day.
+    pub allow_same_day: bool = true
+    /// Start again on a click after the range is complete. When false that click is ignored.
+    pub reset_on_third_click: bool = true
+}
+
+/// Applies a click on `date`. A date `rules` refuses changes nothing. A range may still span
+/// refused dates: only its two ends are checked.
+pub fn Selection.click(mut s: Selection, date: std.time.Date, rules: DateRules, policy: SelectionPolicy) {
+    if !rules.allows(date) { return }
+    match s {
+        .Empty => s = .Started { start: date, preview: .None }
+        .Started { start, .. } => {
+            if date == start && !policy.allow_same_day { return }
+            s = if date < start {
+                .Complete { start: date, end: start }
+            } else {
+                .Complete { start, end: date }
+            }
+        }
+        .Complete { .. } => {
+            if policy.reset_on_third_click { s = .Started { start: date, preview: .None } }
+        }
+    }
+}
+
+/// Previews the range that clicking `date` would make. Does nothing unless a range is started
+/// and `rules` accepts the date.
+pub fn Selection.hover(mut s: Selection, date: std.time.Date, rules: DateRules) {
+    if s is .Started { start, .. } && rules.allows(date) {
+        s = .Started { start, preview: .Some(date) }
+    }
+}
+
+/// First and last date to highlight, in order, counting the preview as the other end.
+pub fn Selection.span(s: Selection) -> Option<(std.time.Date, std.time.Date)> {
+    match s {
+        .Empty => .None
+        .Started { start, preview } => {
+            let other = preview ?? start
+            .Some(if other < start { (other, start) } else { (start, other) })
+        }
+        .Complete { start, end } => .Some((start, end))
+    }
+}

@@ -678,6 +678,7 @@ describe('RangeEvaluator', () => {
 
     it('getTimedEntriesForDay computes endMinutes correctly for cross-midnight slots', () => {
       const range = makeRange({
+        dates: ['2026-03-21'],
         startTime: '23:00',
         duration: 120,
       });
@@ -686,6 +687,35 @@ describe('RangeEvaluator', () => {
       expect(entries[0].startMinutes).toBe(1380); // 23:00 = 23*60
       expect(entries[0].endMinutes).toBe(1500); // 01:00 next day = 1440 + 60
       expect(entries[0].slot.endDate).toBe('2026-03-22');
+    });
+
+    it('getTimedEntriesForDay carries an overnight event past its last date and an excluded one', () => {
+      const range = makeRange({
+        fromDate: '2026-03-20',
+        toDate: '2026-03-21',
+        exceptDates: ['2026-03-21'],
+        everyHour: [22],
+        duration: 180,
+      });
+      const carried = evaluator.getTimedEntriesForDay([range], '2026-03-21');
+      expect(carried).toMatchObject([
+        { startMinutes: 0, endMinutes: 60, slot: { startTime: '00:00', endTime: '01:00' } },
+      ]);
+      expect(evaluator.getTimedEntriesForDay([range], '2026-03-22')).toEqual([]);
+    });
+
+    it('getTimedEntriesForDay does not carry a continuous span into its own days', () => {
+      const range = makeRange({
+        fromDate: '2026-03-20',
+        toDate: '2026-03-22',
+        startTime: '09:00',
+        endTime: '10:00',
+        duration: 2940,
+      });
+      const ends = ['2026-03-20', '2026-03-21', '2026-03-22', '2026-03-23'].map((date) =>
+        evaluator.getTimedEntriesForDay([range], date).map((entry) => entry.endMinutes),
+      );
+      expect(ends).toEqual([[1440], [1440], [600], []]);
     });
 
     it('getTimedEntriesForDay emits a full-day entry for busy all-day ranges', () => {
@@ -1080,6 +1110,54 @@ describe('RangeEvaluator', () => {
       });
       const datetime = new Date(2026, 2, 21, 0, 30);
       expect(utcEvaluator.isInRange(datetime, range)).toBe(false);
+    });
+
+    it('returns true on the carried day after midnight for an overnight event', () => {
+      const range = makeRange({
+        dates: ['2026-04-01'],
+        startTime: '23:00',
+        duration: 120,
+      });
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 2, 0, 30), range)).toBe(true);
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 2, 1, 0), range)).toBe(false);
+    });
+
+    it('uses duration over endTime for an overnight event with both fields', () => {
+      const range = makeRange({
+        dates: ['2026-04-01'],
+        startTime: '23:00',
+        endTime: '01:00',
+        duration: 120,
+      });
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 1, 23, 30), range)).toBe(true);
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 2, 0, 30), range)).toBe(true);
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 2, 1, 0), range)).toBe(false);
+    });
+
+    it('returns true on carried days of a multi-day duration event', () => {
+      const range = makeRange({
+        dates: ['2026-04-01'],
+        startTime: '09:00',
+        duration: 4320,
+      });
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 2, 12, 0), range)).toBe(true);
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 4, 8, 59), range)).toBe(true);
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 4, 9, 0), range)).toBe(false);
+    });
+
+    it('treats a midnight-ending event with endTime 00:00 and duration as occupying until 24:00', () => {
+      const range = makeRange({
+        dates: ['2026-04-01'],
+        startTime: '22:00',
+        endTime: '00:00',
+        duration: 120,
+      });
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 1, 23, 0), range)).toBe(true);
+      expect(utcEvaluator.isInRange(new Date(2026, 3, 2, 0, 0), range)).toBe(false);
+      const entries = utcEvaluator.getTimedEntriesForDay([range], '2026-04-01');
+      expect(entries).toHaveLength(1);
+      expect(entries[0].startMinutes).toBe(1320);
+      expect(entries[0].endMinutes).toBe(1440);
     });
   });
 

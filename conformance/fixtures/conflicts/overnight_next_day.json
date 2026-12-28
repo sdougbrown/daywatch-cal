@@ -1,0 +1,89 @@
+{
+  "description": "An overnight event occupies the hours after midnight on the next day, even though it does not start there. On its own day the overlap stops at 24:00, because the next day reports the rest.",
+  "userTimezone": "America/New_York",
+  "ranges": [
+    {
+      "id": "late",
+      "label": "Late",
+      "dates": ["2026-04-01"],
+      "startTime": "23:00",
+      "duration": 120
+    },
+    {
+      "id": "night",
+      "label": "Night",
+      "dates": ["2026-04-01"],
+      "startTime": "23:30",
+      "duration": 60
+    },
+    {
+      "id": "early",
+      "label": "Early",
+      "dates": ["2026-04-02"],
+      "startTime": "00:45",
+      "endTime": "01:30"
+    },
+    {
+      "id": "after",
+      "label": "After",
+      "dates": ["2026-04-02"],
+      "startTime": "01:30",
+      "endTime": "02:00"
+    }
+  ],
+  "findConflicts": [
+    {
+      "date": "2026-04-01",
+      "expected": [
+        {
+          "rangeA": {
+            "id": "late",
+            "label": "Late"
+          },
+          "rangeB": {
+            "id": "night",
+            "label": "Night"
+          },
+          "date": "2026-04-01",
+          "overlapStart": "23:30",
+          "overlapEnd": "24:00"
+        }
+      ]
+    },
+    {
+      "date": "2026-04-02",
+      "expected": [
+        {
+          "rangeA": {
+            "id": "night",
+            "label": "Night"
+          },
+          "rangeB": {
+            "id": "late",
+            "label": "Late"
+          },
+          "date": "2026-04-02",
+          "overlapStart": "00:00",
+          "overlapEnd": "00:30"
+        },
+        {
+          "rangeA": {
+            "id": "late",
+            "label": "Late"
+          },
+          "rangeB": {
+            "id": "early",
+            "label": "Early"
+          },
+          "date": "2026-04-02",
+          "overlapStart": "00:45",
+          "overlapEnd": "01:00"
+        }
+      ]
+    },
+    {
+      "date": "2026-04-03",
+      "expected": []
+    }
+  ]
+}

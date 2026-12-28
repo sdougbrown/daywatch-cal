@@ -1,0 +1,54 @@
+{
+  "description": "The hours an overnight event runs past midnight are not free on the next day. An event that ends exactly at midnight leaves the next day free.",
+  "userTimezone": "America/New_York",
+  "ranges": [
+    {
+      "id": "late",
+      "label": "Late",
+      "dates": ["2026-04-01"],
+      "startTime": "23:00",
+      "duration": 120
+    },
+    {
+      "id": "end",
+      "label": "Ends at midnight",
+      "dates": ["2026-04-04"],
+      "startTime": "22:00",
+      "duration": 120
+    }
+  ],
+  "findFreeSlots": [
+    {
+      "date": "2026-04-02",
+      "options": {
+        "dayStart": "00:00",
+        "dayEnd": "03:00",
+        "minDuration": 30
+      },
+      "expected": [
+        {
+          "date": "2026-04-02",
+          "startTime": "01:00",
+          "endTime": "03:00",
+          "duration": 120
+        }
+      ]
+    },
+    {
+      "date": "2026-04-05",
+      "options": {
+        "dayStart": "00:00",
+        "dayEnd": "03:00",
+        "minDuration": 30
+      },
+      "expected": [
+        {
+          "date": "2026-04-05",
+          "startTime": "00:00",
+          "endTime": "03:00",
+          "duration": 180
+        }
+      ]
+    }
+  ]
+}

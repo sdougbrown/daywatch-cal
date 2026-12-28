@@ -1,0 +1,351 @@
+namespace cal_ui.date_input_tests
+
+@derive(Eq)
+enum Msg { Due(cal_ui.DateInputMsg), Trip(cal_ui.CalendarMsg), Dismiss }
+
+struct App {
+    due: cal_ui.DateInput
+    trip: cal_ui.CalendarState
+    selection: cal.Selection = .Empty
+    config: cal_ui.CalendarConfig
+}
+
+fn d(text: str) -> std.time.Date fails { std.Malformed } { std.time.parse_date(text)? }
+
+fn app() -> App fails { std.Malformed } {
+    let today = d("2026-12-28")?
+    let rules = cal.DateRules { min: .Some(d("2026-12-05")?), blocked: [d("2026-12-30")?] }
+    let config = cal_ui.CalendarConfig { today, rules }
+    App {
+        due: cal_ui.DateInput.new(.None, config)
+        trip: cal_ui.CalendarState.at(today)
+        config
+    }
+}
+
+fn light() -> cal_ui.Look { cal_ui.Look { colors: ui.Theme.light() } }
+
+fn draw(s: App, mut v: ui.View<Msg>) {
+    v.stack("root", ui.Box.fill()) { mut v =>
+        if s.due.open { cal_ui.dismiss_layer(mut v, "away", .Dismiss) }
+        v.col("page", ui.Box { gap: 10.0, pad: ui.Insets.all(20.0) }) { mut v =>
+            v.scope("form", |move m: cal_ui.DateInputMsg| -> Msg { .Due(move m) }) { mut v =>
+                cal_ui.date_input(mut v, "due", "Due date", s.due, s.config, light(), 220.0)
+            }
+            v.label("below")
+            v.scope("range", |move m: cal_ui.CalendarMsg| -> Msg { .Trip(m) }) { mut v =>
+                cal_ui.calendar(mut v, "trip", s.trip, s.selection, s.config, light())
+            }
+        }
+    }
+}
+
+fn due_id() -> ui.Id { ui.key("root").child("page").child("form").child("due") }
+fn trip_id() -> ui.Id { ui.key("root").child("page").child("range").child("trip") }
+fn panel_calendar() -> ui.Id { due_id().child("panel").child("calendar").child("body") }
+
+fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Due(m) => s.due.on(move m, s.config, due_id(), mut cmds)
+        .Dismiss => s.due.on(.Close, s.config, due_id(), mut cmds)
+        .Trip(m) => {
+            s.trip.on(m, s.config, trip_id(), mut cmds)
+            match m {
+                .Pick(date) => s.selection.click(date, s.config.rules, cal.SelectionPolicy {})
+                .Hover(date) => s.selection.hover(date, s.config.rules)
+                _ => {}
+            }
+        }
+    }
+    move cmds
+}
+
+/// A mounted app that lays out again after every input, as a window does.
+struct Rig { app: App, w: ui.Scene<Msg>, sh: ui.Window }
+
+fn rig() -> Rig fails { std.Malformed } {
+    let r = Rig { app: app()?, w: ui.Scene.open<Msg>(512, 640.0, 800.0), sh: ui.Window.headless(.Light) }
+    r.w.prefer(.Instant)
+    r.frame()
+    r
+}
+
+fn Rig.frame(mut r: Rig) { let _ = r.w.step_with(r.app, mut r.sh, ui.OutlineText {}, draw) }
+
+fn Rig.send(mut r: Rig, ev: ui.Input) {
+    r.w.input_with(mut r.app, ev, draw, on)
+    r.frame()
+    r.frame()
+}
+
+fn Rig.press(mut r: Rig, key: ui.KeyIn) { r.send(.Key { key }) }
+
+fn Rig.day(r: Rig, text: str) -> ui.Id fails { std.Malformed } {
+    r.app.due.calendar.day_id(panel_calendar(), d(text)?, r.app.config) ?? ui.Id.none()
+}
+
+test "picking a day fills the field, closes the panel and returns focus" {
+    let r = rig()?
+    r.send(.Activate { id: due_id().child("field").child("toggle") })
+    assert r.app.due.open
+    r.send(.Activate { id: r.day("2026-12-31")? })
+    assert r.app.due.value(r.app.config) == .Some(d("2026-12-31")?)
+    assert !r.app.due.open
+    assert r.w.focused() == due_id().child("field").child("toggle")
+}
+
+test "an open panel overlaps the page instead of pushing it" {
+    let r = rig()?
+    let before = r.w.rect_of(trip_id())
+    r.send(.Activate { id: due_id().child("field").child("toggle") })
+    assert r.w.rect_of(trip_id()) == before
+    let .Some(panel) = r.w.rect_of(due_id().child("panel")) else { assert false; return }
+    let .Some(field) = r.w.rect_of(due_id().child("field")) else { assert false; return }
+    assert panel.y >= field.y + field.h
+    assert panel.h > 280.0
+    // The panel is wider than the field, and every column fits inside it.
+    let .Some(saturday) = r.w.rect_of(r.day("2026-12-26")?) else { assert false; return }
+    assert saturday.x + saturday.w <= panel.x + panel.w
+}
+
+test "Down opens the calendar and the arrows walk over refused dates" {
+    let r = rig()?
+    r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
+    r.press(.Down)
+    assert r.app.due.open
+    assert r.w.focused() == r.day("2026-12-28")?
+    r.press(.Right)
+    r.press(.Right)
+    assert r.app.due.calendar.cursor == d("2026-12-31")?
+    r.press(.Right)
+    assert r.app.due.calendar.cursor == d("2027-01-01")?
+    assert r.w.focused() == r.day("2027-01-01")?
+    r.press(.PageUp)
+    assert r.app.due.calendar.cursor == d("2026-12-05")?
+    r.press(.Left)
+    assert r.app.due.calendar.cursor == d("2026-12-05")?
+    r.press(.End)
+    r.press(.Enter)
+    assert r.app.due.value(r.app.config) == .Some(d("2026-12-05")?)
+}
+
+test "Tab leaves the days for the footer and Shift+Tab for the month buttons" {
+    let r = rig()?
+    r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
+    r.press(.Down)
+    r.press(.Tab)
+    assert r.w.focused() == due_id().child("panel").child("foot").child("today")
+    r.send(.Focus { id: r.day("2026-12-28")? })
+    r.send(.Key { key: .Tab, mods: ui.Mods { shift: true } })
+    assert r.w.focused() == panel_calendar().child("head").child("next")
+    r.press(.Tab)
+    assert r.w.focused() == r.day("2026-12-28")?
+}
+
+test "Escape and a click elsewhere close the panel" {
+    let r = rig()?
+    let toggle = due_id().child("field").child("toggle")
+    r.send(.Activate { id: toggle })
+    r.press(.Escape)
+    assert !r.app.due.open
+    r.send(.Activate { id: toggle })
+    r.send(.Down { x: 600.0, y: 780.0 })
+    r.send(.Up { x: 600.0, y: 780.0 })
+    assert !r.app.due.open
+}
+
+test "typed text moves the calendar and only complains once settled" {
+    let r = rig()?
+    let field = due_id().child("field").child("entry").child("text")
+    r.send(.Focus { id: field })
+    r.send(.Commit { text: "2027-02-3" })
+    assert r.app.due.value(r.app.config) is .None
+    assert r.app.due.problem(r.app.config) is .None
+    r.press(.Enter)
+    assert r.app.due.problem(r.app.config) == .Some(.Unreadable)
+    r.press(.Backspace)
+    r.send(.Commit { text: "14" })
+    assert r.app.due.value(r.app.config) == .Some(d("2027-02-14")?)
+    assert r.app.due.calendar.month == d("2027-02-01")?
+    r.send(.Focus { id: due_id().child("field").child("toggle") })
+    assert r.app.due.settled
+    assert r.app.due.problem(r.app.config) is .None
+}
+
+test "hovering previews a started range and two picks complete it" {
+    let r = rig()?
+    let .Some(first) = r.app.trip.day_id(trip_id(), d("2026-12-20")?, r.app.config) else { assert false; return }
+    let .Some(second) = r.app.trip.day_id(trip_id(), d("2026-12-10")?, r.app.config) else { assert false; return }
+    let .Some(at) = r.w.rect_of(second) else { assert false; return }
+    r.send(.Move { x: at.x + 10.0, y: at.y + 10.0 })
+    assert r.app.selection is .Empty
+    r.send(.Activate { id: first })
+    r.send(.Move { x: at.x + 12.0, y: at.y + 10.0 })
+    assert r.app.selection == .Started { start: d("2026-12-20")?, preview: .Some(d("2026-12-10")?) }
+    r.send(.Activate { id: second })
+    assert r.app.selection == .Complete { start: d("2026-12-10")?, end: d("2026-12-20")? }
+}
+
+test "a refused day cannot be clicked" {
+    let r = rig()?
+    r.send(.Activate { id: due_id().child("field").child("toggle") })
+    r.send(.Activate { id: r.day("2026-12-30")? })
+    assert r.app.due.open
+    assert r.app.due.value(r.app.config) is .None
+}
+
+test "opening lands on a pickable date after the rules move" {
+    let r = rig()?
+    r.app.config.rules.min = .Some(d("2027-02-08")?)
+    r.frame()
+    r.send(.Activate { id: due_id().child("field").child("toggle") })
+    assert r.app.due.calendar.cursor == d("2027-02-08")?
+    assert r.app.due.calendar.month == d("2027-02-01")?
+}
+
+fn write_german(date: std.time.Date) -> str { "${date.day.to_u64()}.${date.month.to_u64()}.${date.year}" }
+
+/// Reads `D.M.YYYY`.
+fn read_german(text: str) -> Option<std.time.Date> {
+    let parts = text.trim().split(".")
+    if parts.len() != 3 { return .None }
+    try {
+        let day = std.num.parse_u64(parts[0])?
+        let month = std.num.parse_u64(parts[1])?
+        let year = std.num.parse_u64(parts[2])?
+        if day < 1 || day > 31 || month < 1 || month > 12 || year > 9999 { return .None }
+        .Some(std.time.date(year.to_i32(), std.time.Month(month.to_u8()), std.time.Day(day.to_u8()))?)
+    } catch {
+        std.Malformed { .. } => .None
+        std.Overflow { .. } => .None
+    }
+}
+
+test "a caller's date format is read, written and named in the message" {
+    let r = rig()?
+    r.app.config.format = cal_ui.DateFormat { hint: "TT.MM.JJJJ", write: write_german, read: read_german }
+    r.frame()
+    r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
+    r.send(.Commit { text: "31.12." })
+    r.press(.Enter)
+    let .Some(problem) = r.app.due.problem(r.app.config) else { assert false; return }
+    assert problem.message(r.app.config.format) == "Enter a date as TT.MM.JJJJ"
+    r.send(.Commit { text: "2026" })
+    assert r.app.due.value(r.app.config) == .Some(d("2026-12-31")?)
+    r.press(.Down)
+    r.press(.Right)
+    r.press(.Enter)
+    assert r.app.due.value(r.app.config) == .Some(d("2027-01-01")?)
+    assert r.w.a11y.speak(due_id().child("field").child("entry").child("text")).contains("1.1.2027")
+}
+
+test "a caller's words are spoken" {
+    let r = rig()?
+    r.app.config.words = cal_ui.Words { is_today: "heute", next_month: "Weiter", ..cal_ui.Words.english() }
+    r.w.invalidate()
+    r.frame()
+    let .Some(today) = r.app.trip.day_id(trip_id(), d("2026-12-28")?, r.app.config) else { assert false; return }
+    assert r.w.a11y.speak(today).contains("December 28, 2026, heute")
+    assert r.w.a11y.speak(trip_id().child("head").child("next")).contains("Weiter")
+}
+
+fn draw_custom(s: App, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box {}) { mut v =>
+        v.scope("range", |move m: cal_ui.CalendarMsg| -> Msg { .Trip(m) }) { mut v =>
+            let look = cal_ui.Look { colors: ui.Theme.light(), cell: 44.0 }
+            cal_ui.calendar_with(mut v, "trip", s.trip, s.selection, s.config, look) { mut v, day =>
+                if day.date.day.to_u64() != 20 { return "" }
+                v.rect("dot", ui.Box.fixed(4.0, 4.0))
+                "2 events"
+            }
+        }
+    }
+}
+
+test "a caller's day face paints under a working button and adds to what is spoken" {
+    let app = app()?
+    let w = ui.Scene.open<Msg>(512, 640.0, 800.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, draw_custom)
+    let trip = ui.key("root").child("range").child("trip")
+    let .Some(busy) = app.trip.day_id(trip, d("2026-12-20")?, app.config) else { assert false; return }
+    let .Some(quiet) = app.trip.day_id(trip, d("2026-12-21")?, app.config) else { assert false; return }
+    let .Some(at) = w.rect_of(busy) else { assert false; return }
+    assert at.w == 44.0 && at.h == 44.0
+    assert w.a11y.speak(busy).contains("December 20, 2026, 2 events")
+    assert !w.a11y.speak(quiet).contains("events")
+    w.input_with(mut app, .Down { x: at.x + 2.0, y: at.y + 2.0 }, draw_custom, on)
+    w.input_with(mut app, .Up { x: at.x + 2.0, y: at.y + 2.0 }, draw_custom, on)
+    assert app.selection == .Started { start: d("2026-12-20")?, preview: .None }
+}
+
+test "paging lands in the month asked for, and passes over a month with nothing to pick" {
+    let config = cal_ui.CalendarConfig { today: d("2026-03-31")? }
+    config.rules.blocked.push(d("2026-02-28")?)
+    let cmds = ui.Cmds.new<Msg>()
+    let s = cal_ui.CalendarState.at(d("2026-03-31")?)
+    s.on(.PageKey(-1), config, trip_id(), mut cmds)
+    assert s.cursor == d("2026-02-27")? && s.month == d("2026-02-01")?
+
+    for i in 0..28u64 { config.rules.blocked.push(std.time.add_days(d("2026-02-01")?, i.to_i64())) }
+    let s2 = cal_ui.CalendarState.at(d("2026-03-31")?)
+    s2.on(.Page(-1), config, trip_id(), mut cmds)
+    assert s2.month == d("2026-01-01")?
+}
+
+test "the calendar stops at the last year the default format can write" {
+    let config = cal_ui.CalendarConfig { today: d("9999-12-31")? }
+    let cmds = ui.Cmds.new<Msg>()
+    let s = cal_ui.CalendarState.at(config.today)
+    s.on(.Page(1), config, trip_id(), mut cmds)
+    s.on(.Move { date: std.time.add_days(config.today, 1), step: 1 }, config, trip_id(), mut cmds)
+    assert s.cursor == config.today
+    assert !config.rules.allows(std.time.add_days(config.today, 1))
+}
+
+test "opening on a refused last date moves back, and with nothing to pick goes to the footer" {
+    let r = rig()?
+    r.app.config.rules = cal.DateRules { max: .Some(d("2026-12-28")?), blocked: [d("2026-12-28")?] }
+    r.frame()
+    r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
+    r.press(.Down)
+    assert r.w.focused() == r.day("2026-12-27")?
+
+    let none = rig()?
+    none.app.config.rules = cal.DateRules { min: .Some(d("2026-12-28")?), max: .Some(d("2026-12-28")?), blocked: [d("2026-12-28")?] }
+    none.frame()
+    none.send(.Focus { id: due_id().child("field").child("entry").child("text") })
+    none.press(.Down)
+    assert none.w.focused() == due_id().child("panel").child("foot").child("clear")
+}
+
+test "picking a padding day keeps focus on that day" {
+    let r = rig()?
+    let weeks = trip_id().child("clip").child("months").index(0).child("weeks")
+    let january = weeks.index(4).child("2027-01-02").child("day")
+    r.send(.Focus { id: january })
+    r.press(.Enter)
+    assert r.app.trip.month == d("2027-01-01")?
+    assert r.w.focused() == weeks.index(0).child("2027-01-02").child("day")
+}
+
+test "a readable date the rules refuse is not a value" {
+    let r = rig()?
+    r.app.config.rules.max = .Some(d("2027-01-31")?)
+    let typed = [("2026-12-04", cal_ui.Problem.TooEarly(d("2026-12-05")?)), ("2027-02-01", cal_ui.Problem.TooLate(d("2027-01-31")?)), ("2026-12-30", cal_ui.Problem.Unavailable)]
+    for i in 0..typed.len() {
+        let input = cal_ui.DateInput.new(.Some(d(typed[i].0)?), r.app.config)
+        input.settled = true
+        assert input.value(r.app.config) is .None
+        assert input.problem(r.app.config) == .Some(typed[i].1)
+    }
+}
+
+test "a refused day is still spoken" {
+    let r = rig()?
+    let .Some(refused) = r.app.trip.day_id(trip_id(), d("2026-12-30")?, r.app.config) else { assert false; return }
+    assert r.w.a11y.speak(refused).contains("December 30, 2026, unavailable")
+    r.send(.Activate { id: refused })
+    assert r.app.selection is .Empty
+}

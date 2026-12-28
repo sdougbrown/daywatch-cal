@@ -1,0 +1,266 @@
+/// `DateInput`: a typed date field with a calendar that opens under it.
+namespace cal_ui
+
+/// What the user did in a date input.
+@derive(Eq)
+pub enum DateInputMsg {
+    Typed(str)
+    /// The field was left or Enter pressed, so unfinished text is now a mistake.
+    Settle
+    Toggle
+    /// Open from the keyboard, moving focus to the calendar.
+    Enter
+    Close
+    Today
+    Clear
+    Calendar(CalendarMsg)
+}
+
+/// A date being entered. `text` is what the field holds, which need not be a date yet.
+pub struct DateInput {
+    priv text: str = ""
+    pub open: bool = false
+    /// Show what is wrong with `text`. Off while the user is still typing.
+    pub settled: bool = false
+    pub calendar: CalendarState
+}
+
+/// An input holding `value`. With no value its calendar opens on today.
+pub fn DateInput.new(value: Option<std.time.Date>, config: CalendarConfig) -> DateInput {
+    let text = if value is .Some(date) { (config.format.write)(date).clone() } else { "" }
+    DateInput { text, calendar: CalendarState.at(value ?? config.today) }
+}
+
+/// The date entered, when the text is a date the rules accept.
+pub fn DateInput.value(s: DateInput, config: CalendarConfig) -> Option<std.time.Date> {
+    let .Some(date) = (config.format.read)(s.text) else { return .None }
+    if config.rules.allows(date) { .Some(date) } else { .None }
+}
+
+/// Why the text is not a date that can be picked.
+@derive(Copy, Eq, Show)
+pub enum Problem {
+    Unreadable
+    /// Before the earliest date allowed, given here.
+    TooEarly(std.time.Date)
+    /// After the latest date allowed, given here.
+    TooLate(std.time.Date)
+    Unavailable
+}
+
+/// What is wrong with the text, once the user has settled on it.
+pub fn DateInput.problem(s: DateInput, config: CalendarConfig) -> Option<Problem> {
+    if !s.settled || s.text.trim() == "" { return .None }
+    let .Some(date) = (config.format.read)(s.text) else { return .Some(.Unreadable) }
+    if config.rules.allows(date) { return .None }
+    if config.rules.min is .Some(min) && date < min { return .Some(.TooEarly(min)) }
+    if config.rules.max is .Some(max) && date > max { return .Some(.TooLate(max)) }
+    .Some(.Unavailable)
+}
+
+/// `p` in English. Match on the problem yourself for other words.
+pub fn Problem.message(p: Problem, format: DateFormat) -> str {
+    match p {
+        .Unreadable => "Enter a date as ${format.hint}"
+        .TooEarly(min) => "Pick ${(format.write)(min)} or later"
+        .TooLate(max) => "Pick ${(format.write)(max)} or earlier"
+        .Unavailable => "That date is not available"
+    }
+}
+
+priv fn DateInput.set(mut s: DateInput, date: std.time.Date, config: CalendarConfig) {
+    s.text = (config.format.write)(date).clone()
+    s.settled = true
+    s.calendar.show(date, config.months)
+}
+
+/// Opens on a date that can be picked. The rules may have changed since the calendar last showed.
+priv fn DateInput.open_calendar(mut s: DateInput, config: CalendarConfig) {
+    s.open = true
+    let near = s.value(config) ?? config.rules.clamp(s.calendar.cursor)
+    let found = config.rules.seek(near, 1)
+    if found is .None { found = config.rules.seek(near, -1) }
+    if found is .Some(date) { s.calendar.show(date, config.months) }
+}
+
+/// `config` with Tab wired to the panel's footer.
+priv fn panel_config(config: CalendarConfig, id: ui.Id) -> CalendarConfig {
+    // The Today button is only there when today may be picked.
+    let first = if config.rules.allows(config.today) { "today" } else { "clear" }
+    let wired = config.clone()
+    wired.after = id.child("panel").child("foot").child(first)
+    wired
+}
+
+/// Applies `msg`. `id` is where the input is drawn: `ui.key("root").child("due")`.
+pub fn DateInput.on<Msg>(mut s: DateInput, move msg: DateInputMsg, config: CalendarConfig, id: ui.Id, mut cmds: ui.Cmds<Msg>) {
+    let panel = id.child("panel").child("calendar").child("body")
+    let toggle = id.child("field").child("toggle")
+    match move msg {
+        .Typed(text) => {
+            s.text = move text
+            s.settled = false
+            if s.value(config) is .Some(date) { s.calendar.show(date, config.months) }
+        }
+        .Settle => s.settled = true
+        .Toggle => if s.open { s.open = false } else { s.open_calendar(config) }
+        .Enter => {
+            s.open_calendar(config)
+            s.calendar.focus_cursor(panel, panel_config(config, id), mut cmds)
+        }
+        .Close => {
+            s.open = false
+            cmds.focus(toggle)
+        }
+        .Today => {
+            s.set(config.today, config)
+            s.open = false
+            cmds.focus(toggle)
+        }
+        .Clear => {
+            s.text = ""
+            s.open = false
+            cmds.focus(toggle)
+        }
+        .Calendar(change) => {
+            s.calendar.on(change, panel_config(config, id), panel, mut cmds)
+            if change is .Pick(date) {
+                s.set(date, config)
+                s.open = false
+                cmds.focus(toggle)
+            }
+        }
+    }
+}
+
+/// Draws the input at `key`, `width` points wide. An open calendar overlaps what follows and takes
+/// no space.
+pub fn date_input(mut v: ui.View<DateInputMsg>, key: str, label: str, s: DateInput, config: CalendarConfig, look: Look, width: f32) {
+    date_input_with(mut v, key, label, s, config, look, width) { mut v, day =>
+        day_face(mut v, day, look)
+        ""
+    }
+}
+
+/// [[date_input]] with days drawn by `face`, as in [[calendar_with]].
+pub fn date_input_with(
+    mut v: ui.View<DateInputMsg>, key: str, label: str, s: DateInput, config: CalendarConfig, look: Look,
+    width: f32, face: |mut ui.View<CalendarMsg>, Day| -> str,
+) {
+    let t = look.colors
+    let button_pt = look.field_height - 8.0
+    let id = v.scope_id().child(key)
+    let wrong = s.problem(config) is .Some(_)
+    v.col(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: look.field_height }, gap: 6.0 }) { mut v =>
+        let edge = if wrong { look.danger } else if s.open { t.accent } else { t.border }
+        let shell = v.style(ui.Style { radius: look.field_radius, bg: .Some(t.surface), border_w: 1.0, border: .Some(edge) })
+        v.row("field", ui.Box { style: shell, h: .Fixed { pt: look.field_height }, align: .Center, pad: ui.Insets { left: 2.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
+            let text = v.style(ui.Style {
+                font: ui.Font.sized(look.text_pt + 1.0, look.face)
+                pad: ui.Insets.xy(10.0, 6.0)
+                bg: .Some(ui.Color.clear())
+                color: .Some(t.text)
+                focus_for: id.child("field").child("entry").child("text")
+            })
+            v.stack("entry", ui.Box { w: .Fill, h: .Fixed { pt: look.field_height - 2.0 } }) { mut v =>
+                // Hosts use a field's name as its hint, so the format is drawn here instead.
+                if s.text == "" {
+                    let hint = v.style(ui.Style { font: ui.Font.sized(look.text_pt + 1.0, look.face), color: .Some(t.muted) })
+                    v.col("hint", ui.Box { w: .Fill, h: .Fill, justify: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                        v.decorative()
+                        v.text_box("format", config.format.hint, .Fill, .Hug, hint)
+                    }
+                }
+                v.field("text", "", s.text, ui.FieldSpec { style: text, h: .Fill }) { move text => .Typed(move text) }
+                v.describe_label(label)
+                v.on_key(.Enter, CLEAR_MODS, .Settle)
+                v.on_key(.Down, CLEAR_MODS, .Enter)
+                v.on_input_masked(ui.InputMask.of(.Blur)) { move _e => .Send(.Settle) }
+            }
+            let button = v.style(with_focus_edge(ui.Style {
+                radius: look.button_radius
+                bg: .Some(ui.Color.clear())
+                hover_bg: .Some(t.text.with_alpha(0.08))
+                focus_for: id.child("field").child("toggle")
+            }, t))
+            v.stack("toggle", ui.Box { style: button, w: .Fixed { pt: button_pt }, h: .Fixed { pt: button_pt } }) { mut v =>
+                v.on_click(.Toggle)
+                calendar_glyph(mut v, if s.open { t.accent } else { t.muted })
+            }
+            v.on_key(.Down, CLEAR_MODS, .Enter)
+            v.describe(if s.open { ui.EXPANDED } else { 0u8 }, "")
+            v.describe_label("${label}, ${config.words.calendar}")
+        }
+        if s.open { panel(mut v, s, config, id, look) { mut v, day => face(mut v, day) } }
+    }
+}
+
+priv fn panel(
+    mut v: ui.View<DateInputMsg>, s: DateInput, config: CalendarConfig, id: ui.Id, look: Look,
+    face: |mut ui.View<CalendarMsg>, Day| -> str,
+) {
+    let t = look.colors
+    let st = v.style(ui.Style {
+        overlay: true
+        fade_enter: true
+        radius: look.panel_radius
+        bg: .Some(t.surface)
+        border_w: 1.0
+        border: .Some(t.border)
+        shadow_blur: 22.0
+        shadow_dy: 8.0
+        shadow_alpha: 0.18
+    })
+    v.col("panel", ui.Box { style: st, w: .Hug, min_w: calendar_width(config.months, look), h: .Hug, gap: 6.0, pad: ui.Insets.xy(0.0, 12.0) }) { mut v =>
+        v.key(.Escape, CLEAR_MODS, .Close)
+        let picked: cal.Selection = if s.value(config) is .Some(date) { .Complete { start: date, end: date } } else { .Empty }
+        // Drawn straight into the panel so its ids match the ones `on` focuses.
+        let wired = panel_config(config, id)
+        v.scope("calendar", |move m: CalendarMsg| -> DateInputMsg { .Calendar(m) }) { mut v =>
+            calendar_with(mut v, "body", s.calendar, picked, wired, look) { mut v, day => face(mut v, day) }
+        }
+        v.row("foot", ui.Box { pad: ui.Insets.xy(SLIDE, 0.0) }) { mut v =>
+            if config.rules.allows(config.today) { foot_button(mut v, "today", config.words.today, .Today, look) }
+            v.space()
+            foot_button(mut v, "clear", config.words.clear, .Clear, look)
+        }
+    }
+}
+
+priv fn foot_button(mut v: ui.View<DateInputMsg>, key: str, label: str, move msg: DateInputMsg, look: Look) {
+    let t = look.colors
+    let st = v.style(with_focus_edge(ui.Style {
+        font: ui.Font.aligned(look.text_pt, look.face_medium, .Center)
+        radius: look.button_radius
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(t.text.with_alpha(0.08))
+        color: .Some(t.accent)
+        focus_for: v.scope_id().child(key)
+    }, t))
+    // Measured, so longer words in other languages fit.
+    let width = v.measure_text(label, ui.Font.sized(look.text_pt, look.face_medium)) + 28.0
+    v.button_box(key, label, .Fixed { pt: width }, .Fixed { pt: 30.0 }, st, move msg)
+}
+
+/// A small calendar page. Drawn from boxes because hosts disagree on symbol glyphs.
+priv fn calendar_glyph(mut v: ui.View<DateInputMsg>, ink: ui.Color) {
+    let page = v.style(ui.Style { radius: 3.0, border_w: 1.5, border: .Some(ink) })
+    let bar = v.style(ui.Style { bg: .Some(ink) })
+    v.col("glyph", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.decorative()
+        v.col("page", ui.Box { style: page, w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 14.0 }, pad: ui.Insets { left: 0.0, top: 3.5, right: 0.0, bottom: 0.0 } }) { mut v =>
+            v.rect("bar", ui.Box { style: bar, w: .Fill, h: .Fixed { pt: 1.5 } })
+        }
+    }
+}
+
+/// Closes an open calendar on a click elsewhere. Draw it before the content, in a stack that fills
+/// the window, while any input is open.
+pub fn dismiss_layer<Msg>(mut v: ui.View<Msg>, key: str, move on_close: Msg) {
+    let st = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.clear()) })
+    v.stack(key, ui.Box { style: st, w: .Fill, h: .Fill }) { mut v =>
+        v.rect("catch", ui.Box { w: .Fill, h: .Fill })
+        v.on_click(move on_close)
+        v.decorative()
+    }
+}

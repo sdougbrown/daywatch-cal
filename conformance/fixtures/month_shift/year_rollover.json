@@ -1,0 +1,15 @@
+{
+  "description": "Shifting across January/December rolls the year in both directions.",
+  "shiftMonth": [
+    {
+      "date": "2026-12-31",
+      "delta": 1,
+      "expected": "2027-01-31"
+    },
+    {
+      "date": "2026-01-15",
+      "delta": -1,
+      "expected": "2025-12-15"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "description": "A repeating overnight event as calendar imports emit it: endTime is the next day's clock time and duration carries the real length. It occupies both its evening and the next morning, including the morning after its last start date.",
+  "userTimezone": "America/New_York",
+  "ranges": [
+    {
+      "id": "late",
+      "label": "Late",
+      "fromDate": "2026-04-01",
+      "toDate": "2026-04-08",
+      "everyWeekday": [3],
+      "startTime": "23:00",
+      "endTime": "01:00",
+      "duration": 120
+    },
+    {
+      "id": "eve",
+      "label": "Evening",
+      "dates": ["2026-04-01"],
+      "startTime": "23:30",
+      "endTime": "23:45"
+    },
+    {
+      "id": "early",
+      "label": "Early",
+      "dates": ["2026-04-02", "2026-04-09"],
+      "startTime": "00:30",
+      "endTime": "01:30"
+    }
+  ],
+  "findConflicts": [
+    {
+      "date": "2026-04-01",
+      "expected": [
+        {
+          "rangeA": {
+            "id": "late",
+            "label": "Late"
+          },
+          "rangeB": {
+            "id": "eve",
+            "label": "Evening"
+          },
+          "date": "2026-04-01",
+          "overlapStart": "23:30",
+          "overlapEnd": "23:45"
+        }
+      ]
+    },
+    {
+      "date": "2026-04-02",
+      "expected": [
+        {
+          "rangeA": {
+            "id": "late",
+            "label": "Late"
+          },
+          "rangeB": {
+            "id": "early",
+            "label": "Early"
+          },
+          "date": "2026-04-02",
+          "overlapStart": "00:30",
+          "overlapEnd": "01:00"
+        }
+      ]
+    },
+    {
+      "date": "2026-04-09",
+      "expected": [
+        {
+          "rangeA": {
+            "id": "late",
+            "label": "Late"
+          },
+          "rangeB": {
+            "id": "early",
+            "label": "Early"
+          },
+          "date": "2026-04-09",
+          "overlapStart": "00:30",
+          "overlapEnd": "01:00"
+        }
+      ]
+    }
+  ]
+}

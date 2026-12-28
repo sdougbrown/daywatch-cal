@@ -1,0 +1,83 @@
+{
+  "description": "An event stored as one date and a duration of several days occupies every day it covers.",
+  "userTimezone": "America/New_York",
+  "ranges": [
+    {
+      "id": "trip",
+      "label": "Trip",
+      "dates": ["2026-04-01"],
+      "startTime": "09:00",
+      "duration": 4320
+    },
+    {
+      "id": "noon",
+      "label": "Noon",
+      "dates": ["2026-04-01", "2026-04-02", "2026-04-04"],
+      "startTime": "12:00",
+      "endTime": "13:00"
+    },
+    {
+      "id": "am",
+      "label": "Morning",
+      "dates": ["2026-04-04"],
+      "startTime": "08:00",
+      "endTime": "10:00"
+    }
+  ],
+  "findConflicts": [
+    {
+      "date": "2026-04-01",
+      "expected": [
+        {
+          "rangeA": {
+            "id": "trip",
+            "label": "Trip"
+          },
+          "rangeB": {
+            "id": "noon",
+            "label": "Noon"
+          },
+          "date": "2026-04-01",
+          "overlapStart": "12:00",
+          "overlapEnd": "13:00"
+        }
+      ]
+    },
+    {
+      "date": "2026-04-02",
+      "expected": [
+        {
+          "rangeA": {
+            "id": "trip",
+            "label": "Trip"
+          },
+          "rangeB": {
+            "id": "noon",
+            "label": "Noon"
+          },
+          "date": "2026-04-02",
+          "overlapStart": "12:00",
+          "overlapEnd": "13:00"
+        }
+      ]
+    },
+    {
+      "date": "2026-04-04",
+      "expected": [
+        {
+          "rangeA": {
+            "id": "trip",
+            "label": "Trip"
+          },
+          "rangeB": {
+            "id": "am",
+            "label": "Morning"
+          },
+          "date": "2026-04-04",
+          "overlapStart": "08:00",
+          "overlapEnd": "09:00"
+        }
+      ]
+    }
+  ]
+}

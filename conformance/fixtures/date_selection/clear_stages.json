@@ -1,0 +1,136 @@
+{
+  "description": "Clear resets the selection from each possible stage: empty, after start, after a complete range, and while previewing.",
+  "dateSelection": [
+    {
+      "config": {
+        "allowSameDay": true,
+        "resetOnThirdClick": true,
+        "blockedDates": []
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "clear"
+          },
+          "expected": {
+            "start": null,
+            "end": null,
+            "preview": null
+          }
+        }
+      ]
+    },
+    {
+      "config": {
+        "allowSameDay": true,
+        "resetOnThirdClick": true,
+        "blockedDates": []
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "clear"
+          },
+          "expected": {
+            "start": null,
+            "end": null,
+            "preview": null
+          }
+        }
+      ]
+    },
+    {
+      "config": {
+        "allowSameDay": true,
+        "resetOnThirdClick": true,
+        "blockedDates": []
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-12"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": "2026-04-12",
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "clear"
+          },
+          "expected": {
+            "start": null,
+            "end": null,
+            "preview": null
+          }
+        }
+      ]
+    },
+    {
+      "config": {
+        "allowSameDay": true,
+        "resetOnThirdClick": true,
+        "blockedDates": []
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "hover",
+            "date": "2026-04-12"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": "2026-04-12"
+          }
+        },
+        {
+          "action": {
+            "type": "clear"
+          },
+          "expected": {
+            "start": null,
+            "end": null,
+            "preview": null
+          }
+        }
+      ]
+    }
+  ]
+}

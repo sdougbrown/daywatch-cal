@@ -47,6 +47,55 @@ struct RawSpan {
 
 // ── Free helpers ────────────────────────────────────────────────────────────
 
+const MINUTES_PER_DAY: u32 = 1440;
+
+/// How far back to look for an event still running on a day. It keeps a
+/// nonsense duration from turning one day's lookup into an endless walk.
+const MAX_CARRY_DAYS: u32 = 366;
+
+/// A slot's end, in minutes from midnight on the day it starts. A duration that
+/// passes midnight wins over `end_time`, which is only a clock time on some
+/// later day.
+fn slot_end_minutes(slot: &TimeSlot) -> u32 {
+    let duration_end = time_to_minutes(&slot.start_time).saturating_add(slot.duration.unwrap_or(0));
+    match &slot.end_time {
+        Some(end_time) if duration_end < MINUTES_PER_DAY => {
+            let next_day = if slot.end_date.is_some() {
+                MINUTES_PER_DAY
+            } else {
+                0
+            };
+            time_to_minutes(end_time) + next_day
+        }
+        _ => duration_end,
+    }
+}
+
+/// Return `(from_date, to_date)` when `range` is a continuous multi-day timed
+/// span rather than a per-day window. Passing `start_minutes = 0` tests whether
+/// the range is unconditionally a continuous span regardless of resolved start.
+fn continuous_span_bounds(range: &DateRange, start_minutes: u32) -> Option<(&str, &str)> {
+    let duration = match &range.time_selector {
+        Some(TimeSelector::Window {
+            repeat_every: None,
+            duration: Some(d),
+            ..
+        }) => *d,
+        _ => return None,
+    };
+    if selector_has_recurrence(&range.day_selector) {
+        return None;
+    }
+    match get_bounds(range) {
+        (Some(fd), Some(td))
+            if fd != td && start_minutes.saturating_add(duration) > MINUTES_PER_DAY =>
+        {
+            Some((fd, td))
+        }
+        _ => None,
+    }
+}
+
 /// Free/busy predicate for a DateRange. A range is free when its
 /// transparency is Transparent, or — when transparency is undeclared —
 /// when the legacy `metadata.transparent` flag is set (back-compat).
@@ -441,21 +490,7 @@ impl RangeEvaluator {
                 // Any recurrence — a week interval or a weekday/date/month
                 // selector — narrows the range to per-day blocks, so the span
                 // path is skipped there.
-                let span_bounds = if repeat_every.is_none()
-                    && !selector_has_recurrence(&range.day_selector)
-                {
-                    match get_bounds(range) {
-                        (Some(fd), Some(td)) => match duration {
-                            Some(d) if fd != td && time_to_minutes(&resolved_start) + *d > 1440 => {
-                                Some((fd, td))
-                            }
-                            _ => None,
-                        },
-                        _ => None,
-                    }
-                } else {
-                    None
-                };
+                let span_bounds = continuous_span_bounds(range, time_to_minutes(&resolved_start));
 
                 if let Some((fd, td)) = span_bounds {
                     let start_t = if date == fd {
@@ -851,7 +886,11 @@ impl RangeEvaluator {
                 seen.insert(pair_key);
 
                 let overlap_start = u32::max(slots[i].start_minutes, slots[j].start_minutes);
-                let overlap_end = u32::min(slots[i].end_minutes, slots[j].end_minutes);
+                // The next day reports whatever overlaps after midnight.
+                let overlap_end = slots[i]
+                    .end_minutes
+                    .min(slots[j].end_minutes)
+                    .min(MINUTES_PER_DAY);
 
                 conflicts.push(Conflict {
                     range_a: RangeRef {
@@ -996,6 +1035,10 @@ impl RangeEvaluator {
         None
     }
 
+    /// Expand all timed slots for a day. An event that began on an earlier day
+    /// and still runs on `date` is emitted from 00:00 to its end, or to 24:00
+    /// when it runs on. An event that begins on `date` keeps its full length, so
+    /// its `end_minutes` can pass 1440.
     pub(crate) fn get_timed_entries_for_day(
         &self,
         ranges: &[DateRange],
@@ -1004,15 +1047,15 @@ impl RangeEvaluator {
         let mut entries: Vec<TimedEntry> = Vec::new();
 
         for (range_index, range) in ranges.iter().enumerate() {
-            if !self.is_date_in_range(date, range) {
-                continue;
-            }
             // Free ranges never occupy time.
             if is_free_range(range) {
                 continue;
             }
             let compiled = compile_range(range);
             if !compiled.has_time_fields {
+                if !self.is_date_in_range(date, range) {
+                    continue;
+                }
                 // Busy all-day range: occupies the full day (00:00–24:00).
                 entries.push(TimedEntry {
                     slot: TimeSlot {
@@ -1031,27 +1074,29 @@ impl RangeEvaluator {
                 continue;
             }
 
-            let time_slots = self.get_time_slots(date, range);
-            for slot in time_slots {
-                let start_minutes = time_to_minutes(&slot.start_time);
-                let end_minutes = match &slot.end_time {
-                    // Adds 1440 per day for cross-midnight slots. Multi-day spans
-                    // (>24h duration) would need the actual day difference, but
-                    // cal-rules policies currently constrain durations to fit
-                    // within a single day.
-                    Some(et) => {
-                        let base = time_to_minutes(et);
-                        match &slot.end_date {
-                            Some(ed) if ed != date => base + 1440,
-                            _ => base,
-                        }
-                    }
-                    None => start_minutes + slot.duration.unwrap_or(0),
-                };
+            if self.is_date_in_range(date, range) {
+                for slot in self.get_time_slots(date, range) {
+                    entries.push(TimedEntry {
+                        start_minutes: time_to_minutes(&slot.start_time),
+                        end_minutes: slot_end_minutes(&slot),
+                        slot,
+                        all_day: false,
+                        range_index,
+                    });
+                }
+            }
 
+            for end_minutes in self.carried_end_minutes(date, range) {
                 entries.push(TimedEntry {
-                    slot,
-                    start_minutes,
+                    slot: TimeSlot {
+                        start_time: "00:00".to_string(),
+                        end_time: Some(minutes_to_time(end_minutes)),
+                        end_date: None,
+                        duration: Some(end_minutes),
+                        range_id: range.id.clone(),
+                        label: range.label.clone(),
+                    },
+                    start_minutes: 0,
                     end_minutes,
                     all_day: false,
                     range_index,
@@ -1068,6 +1113,54 @@ impl RangeEvaluator {
     }
 
     // ── Private helpers ──────────────────────────────────────────────────
+
+    /// Where each event that began before `date` and still runs on it ends, in
+    /// minutes from midnight on `date`, capped at 24:00. Only a duration can
+    /// carry an event past midnight; a continuous span already emits a slot per
+    /// day.
+    fn carried_end_minutes(&self, date: &str, range: &DateRange) -> Vec<u32> {
+        if continuous_span_bounds(range, 0).is_some() {
+            return Vec::new();
+        }
+        let duration = match &range.time_selector {
+            Some(TimeSelector::Hours { duration, .. })
+            | Some(TimeSelector::Window { duration, .. }) => duration.unwrap_or(0),
+            None => 0,
+        };
+        let (from_date, _) = get_bounds(range);
+        let mut ends = Vec::new();
+        let mut start = match parse_date(date) {
+            Some(day) => day,
+            None => return ends,
+        };
+
+        for back in 1..=MAX_CARRY_DAYS {
+            let offset = back * MINUTES_PER_DAY;
+            // Even a 23:59 start would have ended by now.
+            if duration.saturating_add(MINUTES_PER_DAY - 1) <= offset {
+                break;
+            }
+            start = match start.pred_opt() {
+                Some(day) => day,
+                None => break,
+            };
+            let start_date = format_date(start);
+            if from_date.is_some_and(|from| start_date.as_str() < from) {
+                break;
+            }
+            if !self.is_date_in_range(&start_date, range) {
+                continue;
+            }
+            for slot in self.get_time_slots(&start_date, range) {
+                let end_minutes = slot_end_minutes(&slot).saturating_sub(offset);
+                if end_minutes > 0 {
+                    ends.push(end_minutes.min(MINUTES_PER_DAY));
+                }
+            }
+        }
+
+        ends
+    }
 
     fn resolve_time(&self, date_str: &str, time: &str, range_tz: Option<&str>) -> Option<String> {
         let tz_str = match range_tz {
@@ -3372,5 +3465,30 @@ mod tests {
         assert_eq!(occurrences.len(), 1);
         assert!(occurrences[0].all_day);
         assert_eq!(occurrences[0].transparency, Some(Transparency::Transparent));
+    }
+
+    #[test]
+    fn test_midnight_ending_event_with_end_time_and_duration_occupies_day() {
+        let ev = evaluator();
+        let late = make_range(
+            "late",
+            "Late",
+            DaySelector::Explicit {
+                dates: vec![day("2026-04-01")],
+                except_dates: None,
+                except_between: None,
+            },
+            Some(TimeSelector::Window {
+                start_time: "22:00".to_string(),
+                end_time: Some("00:00".to_string()),
+                repeat_every: None,
+                duration: Some(120),
+            }),
+        );
+
+        let entries = ev.get_timed_entries_for_day(&[late], "2026-04-01");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].start_minutes, 1320);
+        assert_eq!(entries[0].end_minutes, 1440);
     }
 }

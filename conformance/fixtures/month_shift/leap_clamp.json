@@ -1,0 +1,15 @@
+{
+  "description": "Clamping into a leap February targets the 29th in both directions.",
+  "shiftMonth": [
+    {
+      "date": "2028-01-31",
+      "delta": 1,
+      "expected": "2028-02-29"
+    },
+    {
+      "date": "2028-03-31",
+      "delta": -1,
+      "expected": "2028-02-29"
+    }
+  ]
+}

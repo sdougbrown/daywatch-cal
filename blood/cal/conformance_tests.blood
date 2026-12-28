@@ -1,0 +1,130 @@
+/// Runs the fixtures shared with daywatch-cal's TypeScript packages.
+namespace cal.conformance_tests
+
+const FIXTURES: str = "../conformance/fixtures"
+
+@derive(std.Json)
+struct MonthExpected { year: i32, month: u8, weeks: Vec<Vec<str>> }
+
+@derive(std.Json)
+struct MonthCase { focusDate: str, numberOfMonths: u64, weekStartsOn: u64, expected: Vec<MonthExpected> }
+
+@derive(std.Json)
+struct MonthFixture { description: str, monthGrid: Vec<MonthCase> }
+
+@derive(std.Json)
+struct ShiftCase { date: str, delta: i64, expected: str }
+
+@derive(std.Json)
+struct ShiftFixture { description: str, shiftMonth: Vec<ShiftCase> }
+
+@derive(std.Json)
+struct SelectionConfig { allowSameDay: bool, resetOnThirdClick: bool, blockedDates: Vec<str> }
+
+@derive(std.Json)
+struct Action { r#type: str, date: Option<str> = .None }
+
+@derive(std.Json, Eq, Show)
+struct Dates { start: Option<str>, end: Option<str>, preview: Option<str> }
+
+@derive(std.Json)
+struct Step { action: Action, expected: Dates }
+
+@derive(std.Json)
+struct SelectionCase { config: SelectionConfig, steps: Vec<Step> }
+
+@derive(std.Json)
+struct SelectionFixture { description: str, dateSelection: Vec<SelectionCase> }
+
+/// Paths of every fixture in `category`. An empty category is a broken checkout, not a pass.
+fn fixture_paths(category: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = std.path.join(FIXTURES, category)
+    let paths: Vec<str> = []
+    for entry in std.sys.Fs.list(dir)? {
+        if entry.name.ends_with(".json") { paths.push(std.path.join(dir, entry.name)) }
+    }
+    assert paths.len() > 0
+    paths
+}
+
+/// Fixtures number weekdays from Sunday = 0.
+fn weekday(n: u64) -> std.time.Weekday { cal.column_weekday(n, .Sun) }
+
+fn show(date: Option<std.time.Date>) -> Option<str> {
+    if date is .Some(d) { .Some(std.time.format_date(d)) } else { .None }
+}
+
+fn dates(s: cal.Selection) -> Dates {
+    match s {
+        .Empty => Dates { start: .None, end: .None, preview: .None }
+        .Started { start, preview } => Dates { start: show(.Some(start)), end: .None, preview: show(preview) }
+        .Complete { start, end } => Dates { start: show(.Some(start)), end: show(.Some(end)), preview: .None }
+    }
+}
+
+test "month grids match the shared fixtures" {
+    provide { std.sys.Host } {
+        for path in fixture_paths("month_grid")? {
+            let fixture = std.json.decode<MonthFixture>(std.sys.Fs.read_text(path)?)?
+            for case in fixture.monthGrid {
+                assert case.expected.len() == case.numberOfMonths
+                let first = cal.month_start(std.time.parse_date(case.focusDate)?)
+                for i in 0..case.numberOfMonths {
+                    let want = case.expected[i]
+                    let grid = cal.MonthGrid.of(std.time.add_months(first, i.to_i64()), weekday(case.weekStartsOn))
+                    assert grid.first.year == want.year && grid.first.month.to_u64() == want.month.to_u64()
+                    assert grid.weeks == want.weeks.len()
+                    for week in 0..grid.weeks {
+                        assert want.weeks[week].len() == 7
+                        for column in 0..7u64 {
+                            assert std.time.format_date(grid.day(week, column)) == want.weeks[week][column]
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "month shifts match the shared fixtures" {
+    provide { std.sys.Host } {
+        for path in fixture_paths("month_shift")? {
+            let fixture = std.json.decode<ShiftFixture>(std.sys.Fs.read_text(path)?)?
+            for case in fixture.shiftMonth {
+                let shifted = std.time.add_months(std.time.parse_date(case.date)?, case.delta)
+                assert std.time.format_date(shifted) == case.expected
+            }
+        }
+    }
+}
+
+test "date selection matches the shared fixtures" {
+    provide { std.sys.Host } {
+        for path in fixture_paths("date_selection")? {
+            let fixture = std.json.decode<SelectionFixture>(std.sys.Fs.read_text(path)?)?
+            for case in fixture.dateSelection {
+                let rules = cal.DateRules {}
+                for blocked in case.config.blockedDates { rules.blocked.push(std.time.parse_date(blocked)?) }
+                let policy = cal.SelectionPolicy {
+                    allow_same_day: case.config.allowSameDay
+                    reset_on_third_click: case.config.resetOnThirdClick
+                }
+                let s: cal.Selection = .Empty
+                for step in case.steps {
+                    if step.action.r#type == "clear" {
+                        s = .Empty
+                    } else {
+                        let date = std.time.parse_date(step.action.date ?? "")?
+                        if step.action.r#type == "click" {
+                            s.click(date, rules, policy)
+                        } else {
+                            assert step.action.r#type == "hover"
+                            s.hover(date, rules)
+                        }
+                    }
+                    assert dates(s) == step.expected
+                }
+            }
+        }
+    }
+}

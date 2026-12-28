@@ -504,7 +504,34 @@ fn run_fixture_file(path: &Path) {
     );
 }
 
-fn walk_fixtures(dir: &Path, files: &mut Vec<std::path::PathBuf>) {
+const SKIPPED_FIXTURE_DIRS: &[&str] = &["month_grid", "month_shift", "date_selection"];
+
+fn count_fixture_files(dir: &Path) -> usize {
+    let entries = fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("Failed to read skipped fixture directory {:?}: {}", dir, e));
+    let mut count = 0;
+
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|e| {
+            panic!("Failed to read fixture entry in {:?}: {}", dir, e);
+        });
+        let path = entry.path();
+        if path.is_dir() {
+            count += count_fixture_files(&path);
+        } else if path.extension().is_some_and(|ext| ext == "json") {
+            count += 1;
+        }
+    }
+
+    count
+}
+
+fn walk_fixtures(
+    dir: &Path,
+    is_root: bool,
+    files: &mut Vec<std::path::PathBuf>,
+    skipped: &mut usize,
+) {
     let entries = fs::read_dir(dir)
         .unwrap_or_else(|e| panic!("Failed to read fixture directory {:?}: {}", dir, e));
 
@@ -514,7 +541,13 @@ fn walk_fixtures(dir: &Path, files: &mut Vec<std::path::PathBuf>) {
         });
         let path = entry.path();
         if path.is_dir() {
-            walk_fixtures(&path, files);
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if is_root && SKIPPED_FIXTURE_DIRS.contains(&name.as_ref()) {
+                *skipped += count_fixture_files(&path);
+                continue;
+            }
+            walk_fixtures(&path, false, files, skipped);
         } else if path.extension().is_some_and(|ext| ext == "json") {
             files.push(path);
         }
@@ -530,7 +563,8 @@ fn conformance() {
         .join("fixtures");
 
     let mut files = Vec::new();
-    walk_fixtures(&fixtures_dir, &mut files);
+    let mut skipped_fixtures = 0usize;
+    walk_fixtures(&fixtures_dir, true, &mut files, &mut skipped_fixtures);
     files.sort();
 
     assert!(
@@ -546,5 +580,10 @@ fn conformance() {
         total_fixtures += 1;
     }
 
-    eprintln!("\n  All {} conformance fixtures passed.\n", total_fixtures);
+    eprintln!(
+        "\n  All {} conformance fixtures passed ({} skipped from {}).\n",
+        total_fixtures,
+        skipped_fixtures,
+        SKIPPED_FIXTURE_DIRS.join(", ")
+    );
 }

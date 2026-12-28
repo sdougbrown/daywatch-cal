@@ -79,7 +79,12 @@ pub fn CalendarState.day_id(s: CalendarState, id: ui.Id, date: std.time.Date, co
 /// `id` is where the calendar is drawn.
 pub fn CalendarState.on<Msg>(mut s: CalendarState, msg: CalendarMsg, config: CalendarConfig, id: ui.Id, mut cmds: ui.Cmds<Msg>) {
     match msg {
-        .Pick(date) => s.show(date, config.months)
+        .Pick(date) => {
+            let before = s.month
+            s.show(date, config.months)
+            // A day that padded the old month has another button in the new one.
+            if s.month != before { s.focus_cursor(id, config, mut cmds) }
+        }
         .Hover(_) => {}
         .Move { date, step } => {
             if config.rules.seek(date, step) is .Some(found) { s.show(found, config.months) }
@@ -96,15 +101,24 @@ pub fn CalendarState.on<Msg>(mut s: CalendarState, msg: CalendarMsg, config: Cal
 }
 
 priv fn CalendarState.page(mut s: CalendarState, n: i64, config: CalendarConfig) {
-    let wanted = config.rules.clamp(std.time.add_months(s.cursor, n))
-    s.month = std.time.add_months(s.month, n)
-    let landed = config.rules.seek(wanted, 1) ?? (config.rules.seek(wanted, -1) ?? s.cursor)
+    let .Some(cursor) = std.time.add_months_checked(s.cursor, n) else { return }
+    let .Some(month) = std.time.add_months_checked(s.month, n) else { return }
+    let wanted = config.rules.clamp(cursor)
+    // A month with nothing to pick is passed over in the direction of travel.
+    let found = config.rules.in_month(wanted)
+    if found is .None { found = config.rules.seek(wanted, if n < 0 { -1 } else { 1 }) }
+    let .Some(landed) = found else { return }
+    s.month = month
     s.show(landed, config.months)
 }
 
-/// Moves keyboard focus to the cursor's day.
+/// Moves keyboard focus to the cursor's day, or to `config.after` when that day cannot take it.
 pub fn CalendarState.focus_cursor<Msg>(s: CalendarState, id: ui.Id, config: CalendarConfig, mut cmds: ui.Cmds<Msg>) {
-    if s.day_id(id, s.cursor, config) is .Some(day) { cmds.focus(day) }
+    if config.rules.allows(s.cursor) && s.day_id(id, s.cursor, config) is .Some(day) {
+        cmds.focus(day)
+    } else if !config.after.is_none() {
+        cmds.focus(config.after)
+    }
 }
 
 /// Width in points of a calendar showing `months` months.
@@ -174,7 +188,7 @@ pub fn calendar_with(
             }
             page_button(mut v, "prev", "‹", config.words.previous_month, -1, look)
             page_button(mut v, "next", "›", config.words.next_month, 1, look)
-            v.on_key(.Tab, CLEAR_MODS, .EnterDays)
+            if config.rules.allows(s.cursor) { v.on_key(.Tab, CLEAR_MODS, .EnterDays) }
         }
         // The spring lands on the month number, so what is left of it is how far the grid still has to slide.
         let target = month_number(s.month).to_f32()
@@ -311,7 +325,8 @@ priv fn day_cell(
         }
         let base = ui.Style { radius: look.day_radius, bg: .Some(ui.Color.clear()) }
         if !day.allowed {
-            v.text_box("day", "", .Fill, .Fill, v.style(base))
+            // A button, because web hosts give screen readers only the controls.
+            v.button_box("day", "", .Fill, .Fill, v.style(base), .Pick(date))
             v.describe(ui.DISABLED, "")
             v.describe_label(name)
             return

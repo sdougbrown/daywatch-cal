@@ -78,7 +78,9 @@ priv fn DateInput.set(mut s: DateInput, date: std.time.Date, config: CalendarCon
 priv fn DateInput.open_calendar(mut s: DateInput, config: CalendarConfig) {
     s.open = true
     let near = s.value(config) ?? config.rules.clamp(s.calendar.cursor)
-    if config.rules.seek(near, 1) is .Some(date) { s.calendar.show(date, config.months) }
+    let found = config.rules.seek(near, 1)
+    if found is .None { found = config.rules.seek(near, -1) }
+    if found is .Some(date) { s.calendar.show(date, config.months) }
 }
 
 /// `config` with Tab wired to the panel's footer.
@@ -104,7 +106,7 @@ pub fn DateInput.on<Msg>(mut s: DateInput, move msg: DateInputMsg, config: Calen
         .Toggle => if s.open { s.open = false } else { s.open_calendar(config) }
         .Enter => {
             s.open_calendar(config)
-            s.calendar.focus_cursor(panel, config, mut cmds)
+            s.calendar.focus_cursor(panel, panel_config(config, id), mut cmds)
         }
         .Close => {
             s.open = false
@@ -158,14 +160,23 @@ pub fn date_input_with(
                 pad: ui.Insets.xy(10.0, 6.0)
                 bg: .Some(ui.Color.clear())
                 color: .Some(t.text)
-                focus_for: id.child("field").child("text")
+                focus_for: id.child("field").child("entry").child("text")
             })
-            v.field("text", config.format.hint, s.text, ui.FieldSpec { style: text, h: .Fixed { pt: look.field_height - 2.0 } }) { move text => .Typed(move text) }
-            // The field's own label doubles as its hint, so the spoken name is set apart.
-            v.describe_label(label)
-            v.on_key(.Enter, CLEAR_MODS, .Settle)
-            v.on_key(.Down, CLEAR_MODS, .Enter)
-            v.on_input_masked(ui.InputMask.of(.Blur)) { move _e => .Send(.Settle) }
+            v.stack("entry", ui.Box { w: .Fill, h: .Fixed { pt: look.field_height - 2.0 } }) { mut v =>
+                // Hosts use a field's name as its hint, so the format is drawn here instead.
+                if s.text == "" {
+                    let hint = v.style(ui.Style { font: ui.Font.sized(look.text_pt + 1.0, look.face), color: .Some(t.muted) })
+                    v.col("hint", ui.Box { w: .Fill, h: .Fill, justify: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                        v.decorative()
+                        v.text_box("format", config.format.hint, .Fill, .Hug, hint)
+                    }
+                }
+                v.field("text", "", s.text, ui.FieldSpec { style: text, h: .Fill }) { move text => .Typed(move text) }
+                v.describe_label(label)
+                v.on_key(.Enter, CLEAR_MODS, .Settle)
+                v.on_key(.Down, CLEAR_MODS, .Enter)
+                v.on_input_masked(ui.InputMask.of(.Blur)) { move _e => .Send(.Settle) }
+            }
             let button = v.style(with_focus_edge(ui.Style {
                 radius: look.button_radius
                 bg: .Some(ui.Color.clear())

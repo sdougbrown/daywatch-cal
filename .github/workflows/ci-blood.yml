@@ -33,3 +33,9 @@ jobs:
       - run: blood check
       - run: blood lint
       - run: blood test
+
+      - name: Build the web demo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lld
+          bash web/build.sh

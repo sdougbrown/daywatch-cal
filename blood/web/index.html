@@ -10,6 +10,8 @@
   #surface:focus { outline: none; }
   /* The host draws fields as HTML inputs with one fixed ink. This grey reads on both themes. */
   #surface input { color: #787d85; caret-color: currentColor; }
+  /* The control draws its own hint. The host would show the field's name. */
+  #surface input::placeholder { color: transparent; }
   #error { color: #8e2f2f; padding: 0 20px; }
 </style>
 <main>

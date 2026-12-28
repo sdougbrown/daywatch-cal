@@ -110,7 +110,7 @@ test "an open panel overlaps the page instead of pushing it" {
 
 test "Down opens the calendar and the arrows walk over refused dates" {
     let r = rig()?
-    r.send(.Focus { id: due_id().child("field").child("text") })
+    r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
     r.press(.Down)
     assert r.app.due.open
     assert r.w.focused() == r.day("2026-12-28")?
@@ -131,7 +131,7 @@ test "Down opens the calendar and the arrows walk over refused dates" {
 
 test "Tab leaves the days for the footer and Shift+Tab for the month buttons" {
     let r = rig()?
-    r.send(.Focus { id: due_id().child("field").child("text") })
+    r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
     r.press(.Down)
     r.press(.Tab)
     assert r.w.focused() == due_id().child("panel").child("foot").child("today")
@@ -156,7 +156,7 @@ test "Escape and a click elsewhere close the panel" {
 
 test "typed text moves the calendar and only complains once settled" {
     let r = rig()?
-    let field = due_id().child("field").child("text")
+    let field = due_id().child("field").child("entry").child("text")
     r.send(.Focus { id: field })
     r.send(.Commit { text: "2027-02-3" })
     assert r.app.due.value(r.app.config) is .None
@@ -225,7 +225,7 @@ test "a caller's date format is read, written and named in the message" {
     let r = rig()?
     r.app.config.format = cal_ui.DateFormat { hint: "TT.MM.JJJJ", write: write_german, read: read_german }
     r.frame()
-    r.send(.Focus { id: due_id().child("field").child("text") })
+    r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
     r.send(.Commit { text: "31.12." })
     r.press(.Enter)
     let .Some(problem) = r.app.due.problem(r.app.config) else { assert false; return }
@@ -236,7 +236,7 @@ test "a caller's date format is read, written and named in the message" {
     r.press(.Right)
     r.press(.Enter)
     assert r.app.due.value(r.app.config) == .Some(d("2027-01-01")?)
-    assert r.w.a11y.speak(due_id().child("field").child("text")).contains("1.1.2027")
+    assert r.w.a11y.speak(due_id().child("field").child("entry").child("text")).contains("1.1.2027")
 }
 
 test "a caller's words are spoken" {
@@ -278,4 +278,74 @@ test "a caller's day face paints under a working button and adds to what is spok
     w.input_with(mut app, .Down { x: at.x + 2.0, y: at.y + 2.0 }, draw_custom, on)
     w.input_with(mut app, .Up { x: at.x + 2.0, y: at.y + 2.0 }, draw_custom, on)
     assert app.selection == .Started { start: d("2026-12-20")?, preview: .None }
+}
+
+test "paging lands in the month asked for, and passes over a month with nothing to pick" {
+    let config = cal_ui.CalendarConfig { today: d("2026-03-31")? }
+    config.rules.blocked.push(d("2026-02-28")?)
+    let cmds = ui.Cmds.new<Msg>()
+    let s = cal_ui.CalendarState.at(d("2026-03-31")?)
+    s.on(.PageKey(-1), config, trip_id(), mut cmds)
+    assert s.cursor == d("2026-02-27")? && s.month == d("2026-02-01")?
+
+    for i in 0..28u64 { config.rules.blocked.push(std.time.add_days(d("2026-02-01")?, i.to_i64())) }
+    let s2 = cal_ui.CalendarState.at(d("2026-03-31")?)
+    s2.on(.Page(-1), config, trip_id(), mut cmds)
+    assert s2.month == d("2026-01-01")?
+}
+
+test "the calendar stops at the last year the default format can write" {
+    let config = cal_ui.CalendarConfig { today: d("9999-12-31")? }
+    let cmds = ui.Cmds.new<Msg>()
+    let s = cal_ui.CalendarState.at(config.today)
+    s.on(.Page(1), config, trip_id(), mut cmds)
+    s.on(.Move { date: std.time.add_days(config.today, 1), step: 1 }, config, trip_id(), mut cmds)
+    assert s.cursor == config.today
+    assert !config.rules.allows(std.time.add_days(config.today, 1))
+}
+
+test "opening on a refused last date moves back, and with nothing to pick goes to the footer" {
+    let r = rig()?
+    r.app.config.rules = cal.DateRules { max: .Some(d("2026-12-28")?), blocked: [d("2026-12-28")?] }
+    r.frame()
+    r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
+    r.press(.Down)
+    assert r.w.focused() == r.day("2026-12-27")?
+
+    let none = rig()?
+    none.app.config.rules = cal.DateRules { min: .Some(d("2026-12-28")?), max: .Some(d("2026-12-28")?), blocked: [d("2026-12-28")?] }
+    none.frame()
+    none.send(.Focus { id: due_id().child("field").child("entry").child("text") })
+    none.press(.Down)
+    assert none.w.focused() == due_id().child("panel").child("foot").child("clear")
+}
+
+test "picking a padding day keeps focus on that day" {
+    let r = rig()?
+    let weeks = trip_id().child("clip").child("months").index(0).child("weeks")
+    let january = weeks.index(4).child("2027-01-02").child("day")
+    r.send(.Focus { id: january })
+    r.press(.Enter)
+    assert r.app.trip.month == d("2027-01-01")?
+    assert r.w.focused() == weeks.index(0).child("2027-01-02").child("day")
+}
+
+test "a readable date the rules refuse is not a value" {
+    let r = rig()?
+    r.app.config.rules.max = .Some(d("2027-01-31")?)
+    let typed = [("2026-12-04", cal_ui.Problem.TooEarly(d("2026-12-05")?)), ("2027-02-01", cal_ui.Problem.TooLate(d("2027-01-31")?)), ("2026-12-30", cal_ui.Problem.Unavailable)]
+    for i in 0..typed.len() {
+        let input = cal_ui.DateInput.new(.Some(d(typed[i].0)?), r.app.config)
+        input.settled = true
+        assert input.value(r.app.config) is .None
+        assert input.problem(r.app.config) == .Some(typed[i].1)
+    }
+}
+
+test "a refused day is still spoken" {
+    let r = rig()?
+    let .Some(refused) = r.app.trip.day_id(trip_id(), d("2026-12-30")?, r.app.config) else { assert false; return }
+    assert r.w.a11y.speak(refused).contains("December 30, 2026, unavailable")
+    r.send(.Activate { id: refused })
+    assert r.app.selection is .Empty
 }

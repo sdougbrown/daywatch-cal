@@ -21,7 +21,8 @@ blood build demo --cdylib --target wasm32-unknown-unknown -o "$dist/surface.wasm
 package_dir() {
     local hash dir
     hash="$(grep -A6 "name: \"$1\"" package.lock | sed -n 's/.*hash: "blake3:\([0-9a-f]*\)".*/\1/p' | head -1)"
-    for dir in "${BLOOD_PKG_CACHE:-}" "$HOME/.cache/blood/v1/pkgs" "/tmp/blood-cache-$(id -u)/v1/pkgs"; do
+    for dir in "${BLOOD_PKG_CACHE:-}" "${BLOOD_CACHE_DIR:+$BLOOD_CACHE_DIR/v1/pkgs}" \
+        "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/blood/v1/pkgs}" "$HOME/.cache/blood/v1/pkgs" "/tmp/blood-cache-$(id -u)/v1/pkgs"; do
         if [[ -n "$dir" && -n "$hash" && -d "$dir/$hash" ]]; then
             echo "$dir/$hash"
             return
@@ -46,7 +47,7 @@ PY
 
 js="$(package_dir ui.web)/js"
 # `install` because the cache is read-only and `cp` would keep that.
-install -m 644 "$js"/{abi,trap,host,window,render,editor}.js "$here"/{index.html,keys.js} "$dist/"
+install -m 644 "$js"/{abi,trap,host,window,render,editor}.js "$here"/{index.html,keys.js} "$root/LICENSE-BLOOD" "$dist/"
 install -m 644 "$(package_dir ui)/linux/shaders.wgsl.inc" "$dist/ui.wgsl"
 
 # Wasm has no clock, so the page passes in the local date as days since 1970.
@@ -65,5 +66,6 @@ patch_line "$dist/host.js" "    listen(window, 'keydown', e => {
       if (tornDown || ui.dead) return" "    listen(window, 'keydown', e => {
       if (tornDown || ui.dead) return
       if (forwardKey(e, inSurface, (mods, code) => send(ev.key, mods, code))) return"
-sed -i "1i import { forwardKey } from './keys.js'" "$dist/host.js"
+patch_line "$dist/host.js" "import { bindEditor } from './editor.js'" "import { bindEditor } from './editor.js'
+import { forwardKey } from './keys.js'"
 echo "built $dist"

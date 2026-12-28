@@ -1,5 +1,5 @@
 /// Wasm exports the browser host in `ui.web` calls. From `tools/ui-preview/frame.blood` in the
-/// Blood repository (MIT, Copyright (c) 2026 Anomaly), with today's date added to `open_surface`.
+/// Blood repository (see `LICENSE-BLOOD`), with today's date added to `open_surface`.
 namespace demo
 
 struct State {

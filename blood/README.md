@@ -65,4 +65,4 @@ The `cal` tests run `month_grid`, `month_shift` and `date_selection` from [`conf
 
 ## Web host patches
 
-`web/build.sh` changes two things in its copy of Blood's browser host: it passes in today's date, because Wasm has no clock, and it forwards the arrow and paging keys, which the host otherwise keeps. It stops if the pinned host no longer matches.
+`web/build.sh` changes two things in its copy of Blood's browser host: it passes in today's date, because Wasm has no clock, and it forwards the arrow and paging keys, which the host otherwise keeps. It stops if the pinned host no longer matches. That host and `demo/web_exports.blood` come from Blood, under [`LICENSE-BLOOD`](LICENSE-BLOOD).

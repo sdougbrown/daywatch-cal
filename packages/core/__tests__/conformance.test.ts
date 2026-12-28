@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RangeEvaluator, scoreSchedule } from '../src/index.js';
+import { CalendarGrid, RangeEvaluator, scoreSchedule } from '../src/index.js';
 import type { DateRange } from '../src/index.js';
 
 type Fixture = {
@@ -50,6 +50,16 @@ type Fixture = {
     };
     expected: ReturnType<typeof scoreSchedule>;
   }[];
+  monthGrid?: {
+    focusDate: string;
+    numberOfMonths: number;
+    weekStartsOn: number;
+    expected: {
+      year: number;
+      month: number;
+      weeks: string[][];
+    }[];
+  }[];
 };
 
 const fixturesDir = join(
@@ -61,11 +71,17 @@ const fixturesDir = join(
   'fixtures',
 );
 
-function fixtureFiles(dir: string): string[] {
+// month_shift and date_selection are run by @daywatch/cal-models' conformance suite.
+const MODEL_ONLY_FIXTURE_DIRS = new Set(['month_shift', 'date_selection']);
+
+function fixtureFiles(dir: string, isRoot = false): string[] {
   return readdirSync(dir)
     .flatMap((name) => {
       const path = join(dir, name);
-      if (statSync(path).isDirectory()) return fixtureFiles(path);
+      if (statSync(path).isDirectory()) {
+        if (isRoot && MODEL_ONLY_FIXTURE_DIRS.has(name)) return [];
+        return fixtureFiles(path);
+      }
       return path.endsWith('.json') ? [path] : [];
     })
     .sort();
@@ -77,12 +93,46 @@ function localDate(date: string): Date {
 }
 
 describe('shared conformance fixtures', () => {
-  for (const file of fixtureFiles(fixturesDir)) {
+  for (const file of fixtureFiles(fixturesDir, true)) {
     const fixture = JSON.parse(readFileSync(file, 'utf8')) as Fixture;
     const label = file.slice(fixturesDir.length + 1);
 
     it(label, () => {
       const evaluator = new RangeEvaluator(fixture.userTimezone);
+
+      if (fixture.monthGrid) {
+        for (const assertion of fixture.monthGrid) {
+          const grid = new CalendarGrid({
+            focusDate: assertion.focusDate,
+            numberOfMonths: assertion.numberOfMonths,
+            weekStartsOn: assertion.weekStartsOn,
+            ranges: [],
+          });
+
+          expect(grid.months).toHaveLength(assertion.expected.length);
+
+          for (const [index, expectedMonth] of assertion.expected.entries()) {
+            const actualMonth = grid.months[index]!;
+            for (const week of actualMonth.weeks) {
+              for (const day of week.days) {
+                const [year, month, dayOfMonth] = day.date.split('-').map(Number);
+                expect(day.dayOfMonth).toBe(dayOfMonth);
+                expect(day.isCurrentMonth).toBe(
+                  year === expectedMonth.year && month === expectedMonth.month,
+                );
+              }
+            }
+          }
+
+          expect(
+            grid.months.map((month) => ({
+              year: month.year,
+              month: month.month + 1,
+              weeks: month.weeks.map((week) => week.days.map((day) => day.date)),
+            })),
+          ).toEqual(assertion.expected);
+        }
+      }
 
       if (fixture.isDateInRange) {
         if (fixture.range) {

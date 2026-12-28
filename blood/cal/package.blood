@@ -1,0 +1,6 @@
+/// Calendar logic with no clock, no I/O and no UI. Callers pass `today` in.
+Package {
+    name: "cal"
+    caps: []
+    test_caps: [.Env, .Fs]
+}

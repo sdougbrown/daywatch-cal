@@ -1,0 +1,13 @@
+/// Shows the date controls: `blood run demo.main` opens a window, `web/build.sh` makes a web page.
+Package {
+    name: "demo"
+    entry: "demo.main"
+    caps: [.Clock]
+    deps: [
+        Dep { name: "cal" }
+        Dep { name: "cal_ui" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.web", source: .Blood }
+    ]
+    ffi: Ffi { symbols: ["open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*"] }
+}

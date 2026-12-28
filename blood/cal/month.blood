@@ -1,0 +1,68 @@
+/// Month grids: which dates a month view shows, week by week.
+namespace cal
+
+/// One month laid out in whole weeks, padded with days of the neighbouring months.
+///
+/// Holds no list of days: `day` computes each cell, so a grid is `Copy` and never allocates.
+@derive(Copy, Eq, Show)
+pub struct MonthGrid {
+    /// First day of the month.
+    pub first: std.time.Date
+    /// Date in the top left cell, on or before `first`.
+    pub origin: std.time.Date
+    /// Rows needed to show the whole month: 4, 5 or 6.
+    pub weeks: u64
+}
+
+/// First day of the month that holds `date`.
+pub fn month_start(date: std.time.Date) -> std.time.Date {
+    std.time.Date { year: date.year, month: date.month, day: std.time.Day(1) }
+}
+
+/// Days from `week_start` forward to the weekday of `date`: 0 through 6.
+pub fn days_into_week(date: std.time.Date, week_start: std.time.Weekday) -> u64 {
+    (weekday_index(std.time.weekday(date)) + 7 - weekday_index(week_start)) % 7
+}
+
+/// Position of `day` in a Monday-first week.
+priv fn weekday_index(day: std.time.Weekday) -> u64 {
+    match day {
+        .Mon => 0
+        .Tue => 1
+        .Wed => 2
+        .Thu => 3
+        .Fri => 4
+        .Sat => 5
+        .Sun => 6
+    }
+}
+
+/// Weekday shown in column `column` of a grid that starts its weeks on `week_start`.
+pub fn column_weekday(column: u64, week_start: std.time.Weekday) -> std.time.Weekday {
+    let days: [std.time.Weekday; 7] = [.Mon, .Tue, .Wed, .Thu, .Fri, .Sat, .Sun]
+    days[(weekday_index(week_start) + column) % 7]
+}
+
+/// Lays out the month that holds `date`.
+pub fn MonthGrid.of(date: std.time.Date, week_start: std.time.Weekday) -> MonthGrid {
+    let first = month_start(date)
+    let leading = days_into_week(first, week_start)
+    let length = std.time.days_in_month(first.year, first.month).to_u64()
+    MonthGrid {
+        first
+        origin: std.time.add_days(first, -leading.to_i64())
+        weeks: (leading + length + 6) / 7
+    }
+}
+
+/// Date in row `week`, column `column`.
+pub fn MonthGrid.day(grid: MonthGrid, week: u64, column: u64) -> std.time.Date
+    requires week < grid.weeks && column < 7
+{
+    std.time.add_days(grid.origin, (week * 7 + column).to_i64())
+}
+
+/// Whether `date` belongs to the month itself rather than its padding.
+pub fn MonthGrid.contains(grid: MonthGrid, date: std.time.Date) -> bool {
+    date.year == grid.first.year && date.month == grid.first.month
+}

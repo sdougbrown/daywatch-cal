@@ -1,0 +1,47 @@
+{
+  "description": "A click after a complete range is ignored when resetOnThirdClick is false.",
+  "dateSelection": [
+    {
+      "config": {
+        "allowSameDay": true,
+        "resetOnThirdClick": false,
+        "blockedDates": []
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-12"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": "2026-04-12",
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-20"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": "2026-04-12",
+            "preview": null
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "description": "Hover updates preview only while a start is set and no end is set.",
+  "dateSelection": [
+    {
+      "config": {
+        "allowSameDay": true,
+        "resetOnThirdClick": true,
+        "blockedDates": []
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "hover",
+            "date": "2026-04-12"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": "2026-04-12"
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-14"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": "2026-04-14",
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "hover",
+            "date": "2026-04-16"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": "2026-04-14",
+            "preview": null
+          }
+        }
+      ]
+    }
+  ]
+}

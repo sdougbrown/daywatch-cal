@@ -197,15 +197,7 @@ export class RangeEvaluator {
       // shape) by `duration`: a span's duration overflows its first day.
       // Adapters that emit such events MUST set `duration` (the .ics parser
       // and the gcal/msft adapters do).
-      const isContinuousSpan =
-        !range.repeatEvery &&
-        !compiled.hasRecurrence &&
-        !compiled.datesSet &&
-        range.fromDate != null &&
-        range.toDate != null &&
-        range.fromDate !== range.toDate &&
-        range.duration != null &&
-        timeToMinutes(resolvedStart) + range.duration > 1440;
+      const isContinuousSpan = this.isContinuousSpan(range, compiled, timeToMinutes(resolvedStart));
 
       if (isContinuousSpan) {
         // One continuous block from fromDate@startTime to toDate@endTime —
@@ -889,15 +881,17 @@ export class RangeEvaluator {
   }
 
   /**
-   * Where each event that began before `date` and still runs on it ends, in
-   * minutes from midnight on `date`, capped at 24:00. Only a duration can carry
-   * an event past midnight; a continuous span already emits a slot per day.
+   * Whether `range` is a continuous multi-day timed span (one block from
+   * `fromDate@startTime` to `toDate@endTime`) rather than a per-day window.
+   * Passing `startMinutes = 0` checks whether the range is unconditionally a
+   * continuous span regardless of resolved start time.
    */
-  private carriedEndMinutes(date: string, range: DateRange): number[] {
-    const duration = range.duration ?? 0;
-    const compiled = this.getCompiledRange(range);
-    if (
-      duration > MINUTES_PER_DAY &&
+  private isContinuousSpan(
+    range: DateRange,
+    compiled: CompiledRange,
+    startMinutes: number = 0,
+  ): boolean {
+    return (
       !range.everyHour &&
       range.startTime != null &&
       !range.repeatEvery &&
@@ -905,8 +899,21 @@ export class RangeEvaluator {
       !compiled.datesSet &&
       range.fromDate != null &&
       range.toDate != null &&
-      range.fromDate !== range.toDate
-    ) {
+      range.fromDate !== range.toDate &&
+      range.duration != null &&
+      startMinutes + range.duration > MINUTES_PER_DAY
+    );
+  }
+
+  /**
+   * Where each event that began before `date` and still runs on it ends, in
+   * minutes from midnight on `date`, capped at 24:00. Only a duration can carry
+   * an event past midnight; a continuous span already emits a slot per day.
+   */
+  private carriedEndMinutes(date: string, range: DateRange): number[] {
+    const duration = range.duration ?? 0;
+    const compiled = this.getCompiledRange(range);
+    if (this.isContinuousSpan(range, compiled)) {
       return [];
     }
 

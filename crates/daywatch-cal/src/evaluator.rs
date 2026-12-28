@@ -71,6 +71,31 @@ fn slot_end_minutes(slot: &TimeSlot) -> u32 {
     }
 }
 
+/// Return `(from_date, to_date)` when `range` is a continuous multi-day timed
+/// span rather than a per-day window. Passing `start_minutes = 0` tests whether
+/// the range is unconditionally a continuous span regardless of resolved start.
+fn continuous_span_bounds(range: &DateRange, start_minutes: u32) -> Option<(&str, &str)> {
+    let duration = match &range.time_selector {
+        Some(TimeSelector::Window {
+            repeat_every: None,
+            duration: Some(d),
+            ..
+        }) => *d,
+        _ => return None,
+    };
+    if selector_has_recurrence(&range.day_selector) {
+        return None;
+    }
+    match get_bounds(range) {
+        (Some(fd), Some(td))
+            if fd != td && start_minutes.saturating_add(duration) > MINUTES_PER_DAY =>
+        {
+            Some((fd, td))
+        }
+        _ => None,
+    }
+}
+
 /// Free/busy predicate for a DateRange. A range is free when its
 /// transparency is Transparent, or — when transparency is undeclared —
 /// when the legacy `metadata.transparent` flag is set (back-compat).
@@ -465,21 +490,7 @@ impl RangeEvaluator {
                 // Any recurrence — a week interval or a weekday/date/month
                 // selector — narrows the range to per-day blocks, so the span
                 // path is skipped there.
-                let span_bounds = if repeat_every.is_none()
-                    && !selector_has_recurrence(&range.day_selector)
-                {
-                    match get_bounds(range) {
-                        (Some(fd), Some(td)) => match duration {
-                            Some(d) if fd != td && time_to_minutes(&resolved_start) + *d > 1440 => {
-                                Some((fd, td))
-                            }
-                            _ => None,
-                        },
-                        _ => None,
-                    }
-                } else {
-                    None
-                };
+                let span_bounds = continuous_span_bounds(range, time_to_minutes(&resolved_start));
 
                 if let Some((fd, td)) = span_bounds {
                     let start_t = if date == fd {
@@ -1108,25 +1119,15 @@ impl RangeEvaluator {
     /// carry an event past midnight; a continuous span already emits a slot per
     /// day.
     fn carried_end_minutes(&self, date: &str, range: &DateRange) -> Vec<u32> {
+        if continuous_span_bounds(range, 0).is_some() {
+            return Vec::new();
+        }
         let duration = match &range.time_selector {
             Some(TimeSelector::Hours { duration, .. })
             | Some(TimeSelector::Window { duration, .. }) => duration.unwrap_or(0),
             None => 0,
         };
-        let (from_date, to_date) = get_bounds(range);
-        let is_continuous_span = duration > MINUTES_PER_DAY
-            && matches!(
-                &range.time_selector,
-                Some(TimeSelector::Window {
-                    repeat_every: None,
-                    ..
-                })
-            )
-            && !selector_has_recurrence(&range.day_selector)
-            && matches!((from_date, to_date), (Some(fd), Some(td)) if fd != td);
-        if is_continuous_span {
-            return Vec::new();
-        }
+        let (from_date, _) = get_bounds(range);
         let mut ends = Vec::new();
         let mut start = match parse_date(date) {
             Some(day) => day,

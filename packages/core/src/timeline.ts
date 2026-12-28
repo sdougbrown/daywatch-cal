@@ -18,6 +18,12 @@ function resolveEventDayMinutes(
   return getDayMinutes(event.start, event.end, targetDate, timezone);
 }
 
+interface PositionedSpan {
+  positioned: PositionedEvent;
+  startMin: number;
+  endMin: number;
+}
+
 /**
  * TimelineGrid — produces the data structure for rendering hourly/timeline
  * day views. Handles event positioning including overlap detection for
@@ -45,14 +51,9 @@ export class TimelineGrid {
 
   private generate(): TimelineSlot[] {
     const slots: TimelineSlot[] = [];
-    const positioned = computeEventPositions(this.events, this.startHour, this.endHour, {
+    const positionedSpans = computePositionedSpans(this.events, this.startHour, this.endHour, {
       date: this.date,
       timezone: this.userTimezone,
-    });
-
-    const positionedWithSpan = positioned.flatMap((pe) => {
-      const span = resolveEventDayMinutes(pe.event, this.date, this.userTimezone);
-      return span ? [{ pe, span }] : [];
     });
 
     let currentMinutes = this.startHour * 60;
@@ -65,9 +66,9 @@ export class TimelineGrid {
 
       // Find events that overlap this slot
       const slotEnd = currentMinutes + this.intervalMinutes;
-      const overlapping = positionedWithSpan
-        .filter(({ span }) => span.startMinutes < slotEnd && span.endMinutes > currentMinutes)
-        .map(({ pe }) => pe);
+      const overlapping = positionedSpans
+        .filter(({ startMin, endMin }) => startMin < slotEnd && endMin > currentMinutes)
+        .map(({ positioned }) => positioned);
 
       slots.push({
         time,
@@ -93,6 +94,17 @@ export function computeEventPositions(
   endHour: number = 24,
   options?: ComputeEventPositionsOptions,
 ): PositionedEvent[] {
+  return computePositionedSpans(events, startHour, endHour, options).map(
+    ({ positioned }) => positioned,
+  );
+}
+
+function computePositionedSpans(
+  events: CalendarEvent[],
+  startHour: number,
+  endHour: number,
+  options?: ComputeEventPositionsOptions,
+): PositionedSpan[] {
   if (events.length === 0) return [];
 
   const totalMinutes = (endHour - startHour) * 60;
@@ -154,7 +166,7 @@ export function computeEventPositions(
   // We need to find connected components of overlapping events
   const groups = findOverlapGroups(assignments);
 
-  const positioned: PositionedEvent[] = [];
+  const positioned: PositionedSpan[] = [];
 
   for (const group of groups) {
     const maxColumn = Math.max(...group.map((a) => a.column)) + 1;
@@ -166,11 +178,15 @@ export function computeEventPositions(
       const height = ((clippedEnd - clippedStart) / totalMinutes) * 100;
 
       positioned.push({
-        event: assignment.event,
-        top,
-        height,
-        column: assignment.column,
-        totalColumns: maxColumn,
+        positioned: {
+          event: assignment.event,
+          top,
+          height,
+          column: assignment.column,
+          totalColumns: maxColumn,
+        },
+        startMin: assignment.startMin,
+        endMin: assignment.endMin,
       });
     }
   }

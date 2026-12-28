@@ -242,6 +242,19 @@ describe('time utilities', () => {
       ).toEqual({ startMinutes: 90, endMinutes: 150 });
     });
 
+    it('keeps wall-clock endpoints after a fold when wall time advances so back-to-back events align', () => {
+      // 00:30 CDT (05:30Z) -> 09:00 CST (15:00Z): 9.5 elapsed hours, ends at the 09:00 wall tick
+      // so a 09:00-10:00 event does not falsely overlap it on a 24-hour grid.
+      expect(
+        getDayMinutes(
+          new Date('2026-11-01T05:30:00Z'),
+          new Date('2026-11-01T15:00:00Z'),
+          '2026-11-01',
+          'America/Chicago',
+        ),
+      ).toEqual({ startMinutes: 30, endMinutes: 540 });
+    });
+
     it('uses elapsed time when a midnight fold ends at 00:00 on the same day', () => {
       // America/Havana falls back at 01:00 CDT -> 00:00 CST on 2026-11-01
       // 00:30 CDT (04:30Z) -> 00:00 CST (05:00Z) = 30 elapsed minutes

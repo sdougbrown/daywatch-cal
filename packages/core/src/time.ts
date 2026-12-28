@@ -254,11 +254,13 @@ function wallDateAndMinutes(instant: Date, timezone?: string): { date: string; m
  *
  * Clips multi-day intervals to `[0, 1440]` on `date` and returns `null` when
  * the interval does not overlap `date` (including an earlier-day interval that
- * ends at exact `00:00` on `date`). When the autumn DST fold repeats a wall
- * hour so `end` falls at or before `start` on the same day while `end > start`,
- * uses elapsed time from `startMinutes` instead of wall-clock subtraction.
- * Across a spring-forward jump, preserves the wall-clock span on the 24-hour
- * day axis.
+ * ends at the exact start of `date`). Coordinates lie on a 24-hour wall-clock
+ * axis: when wall-clock `end > start`, wall endpoints are preserved so events
+ * align with their clock ticks and back-to-back events after a DST transition
+ * do not falsely overlap. Only when an autumn fold makes wall-clock
+ * `endMinutes <= startMinutes` while `end > start` does it fall back to
+ * elapsed minutes from `startMinutes`. Across a spring-forward jump, it keeps
+ * the wall-clock span on the 24-hour axis.
  *
  * When `timezone` is omitted, reads local wall time via `Date`.
  */

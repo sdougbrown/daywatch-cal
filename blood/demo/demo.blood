@@ -175,8 +175,8 @@ pub fn on(mut s: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             }
         }
         .Dismiss => {
-            s.depart.open = false
-            s.back.open = false
+            if s.depart.open { s.depart.on(.Close, depart_config(s), form_id("depart"), mut cmds) }
+            if s.back.open { s.back.on(.Close, return_config(s), form_id("return"), mut cmds) }
         }
         .Dark => s.dark = !s.dark
     }

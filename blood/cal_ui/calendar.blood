@@ -75,7 +75,8 @@ pub fn CalendarState.day_id(s: CalendarState, id: ui.Id, date: std.time.Date, co
     .Some(id.child("clip").child("months").index(offset.to_u64()).child("weeks").index(week).child(std.time.format_date(date)).child("day"))
 }
 
-/// Applies navigation. `Pick` and `Hover` only move the cursor: what they select is the caller's.
+/// Applies navigation. `Pick` moves the cursor and `Hover` does nothing, because the cursor follows
+/// picks and keys, not the pointer. What either one selects is the caller's.
 /// `id` is where the calendar is drawn.
 pub fn CalendarState.on<Msg>(mut s: CalendarState, msg: CalendarMsg, config: CalendarConfig, id: ui.Id, mut cmds: ui.Cmds<Msg>) {
     match msg {

@@ -377,12 +377,9 @@ export class RangeEvaluator {
    */
   isInRange(datetime: Date, range: DateRange): boolean {
     const dateStr = formatDate(datetime);
-    if (!this.isDateInRange(dateStr, range)) {
-      return false;
-    }
 
     if (!this.hasTimeFields(range)) {
-      return true; // All-day range, day match is sufficient
+      return this.isDateInRange(dateStr, range); // All-day range, day match is sufficient
     }
 
     const hour = datetime.getHours();
@@ -390,19 +387,25 @@ export class RangeEvaluator {
     const timeStr = formatTime(hour, minute);
     const currentMinutes = timeToMinutes(timeStr);
 
-    const slots = this.getTimeSlots(dateStr, range);
-    for (const slot of slots) {
-      const slotStart = timeToMinutes(slot.startTime);
-      const slotEnd = slot.endTime
-        ? timeToMinutes(slot.endTime) + (slot.endDate ? 1440 : 0)
-        : slotStart + (slot.duration ?? 0);
+    if (this.isDateInRange(dateStr, range)) {
+      const slots = this.getTimeSlots(dateStr, range);
+      for (const slot of slots) {
+        const slotStart = timeToMinutes(slot.startTime);
+        const slotEnd = this.slotEndMinutes(slot);
 
-      if (currentMinutes >= slotStart && currentMinutes < slotEnd) {
-        return true;
+        if (currentMinutes >= slotStart && currentMinutes < slotEnd) {
+          return true;
+        }
+
+        // Point-in-time occurrence (no duration/end) — exact match
+        if (!slot.endTime && !slot.duration && currentMinutes === slotStart) {
+          return true;
+        }
       }
+    }
 
-      // Point-in-time occurrence (no duration/end) — exact match
-      if (!slot.endTime && !slot.duration && currentMinutes === slotStart) {
+    for (const endMinutes of this.carriedEndMinutes(dateStr, range)) {
+      if (currentMinutes < endMinutes) {
         return true;
       }
     }
@@ -881,7 +884,7 @@ export class RangeEvaluator {
   private slotEndMinutes(slot: TimeSlot): number {
     const startMinutes = timeToMinutes(slot.startTime);
     const durationEnd = startMinutes + (slot.duration ?? 0);
-    if (durationEnd > MINUTES_PER_DAY || !slot.endTime) return durationEnd;
+    if (durationEnd >= MINUTES_PER_DAY || !slot.endTime) return durationEnd;
     return timeToMinutes(slot.endTime) + (slot.endDate ? MINUTES_PER_DAY : 0);
   }
 
@@ -891,13 +894,29 @@ export class RangeEvaluator {
    * an event past midnight; a continuous span already emits a slot per day.
    */
   private carriedEndMinutes(date: string, range: DateRange): number[] {
+    const duration = range.duration ?? 0;
+    const compiled = this.getCompiledRange(range);
+    if (
+      duration > MINUTES_PER_DAY &&
+      !range.everyHour &&
+      range.startTime != null &&
+      !range.repeatEvery &&
+      !compiled.hasRecurrence &&
+      !compiled.datesSet &&
+      range.fromDate != null &&
+      range.toDate != null &&
+      range.fromDate !== range.toDate
+    ) {
+      return [];
+    }
+
     const ends: number[] = [];
     const { year, month, day } = parseDate(date);
 
     for (let back = 1; back <= MAX_CARRY_DAYS; back++) {
       const offset = back * MINUTES_PER_DAY;
       // Even a 23:59 start would have ended by now.
-      if (MINUTES_PER_DAY - 1 + (range.duration ?? 0) <= offset) break;
+      if (MINUTES_PER_DAY - 1 + duration <= offset) break;
 
       const startDate = formatDate(new Date(year, month, day - back));
       if (range.fromDate && compareDates(startDate, range.fromDate) < 0) break;

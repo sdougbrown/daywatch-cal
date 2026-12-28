@@ -59,7 +59,7 @@ const MAX_CARRY_DAYS: u32 = 366;
 fn slot_end_minutes(slot: &TimeSlot) -> u32 {
     let duration_end = time_to_minutes(&slot.start_time).saturating_add(slot.duration.unwrap_or(0));
     match &slot.end_time {
-        Some(end_time) if duration_end <= MINUTES_PER_DAY => {
+        Some(end_time) if duration_end < MINUTES_PER_DAY => {
             let next_day = if slot.end_date.is_some() {
                 MINUTES_PER_DAY
             } else {
@@ -1113,12 +1113,25 @@ impl RangeEvaluator {
             | Some(TimeSelector::Window { duration, .. }) => duration.unwrap_or(0),
             None => 0,
         };
+        let (from_date, to_date) = get_bounds(range);
+        let is_continuous_span = duration > MINUTES_PER_DAY
+            && matches!(
+                &range.time_selector,
+                Some(TimeSelector::Window {
+                    repeat_every: None,
+                    ..
+                })
+            )
+            && !selector_has_recurrence(&range.day_selector)
+            && matches!((from_date, to_date), (Some(fd), Some(td)) if fd != td);
+        if is_continuous_span {
+            return Vec::new();
+        }
         let mut ends = Vec::new();
         let mut start = match parse_date(date) {
             Some(day) => day,
             None => return ends,
         };
-        let (from_date, _) = get_bounds(range);
 
         for back in 1..=MAX_CARRY_DAYS {
             let offset = back * MINUTES_PER_DAY;
@@ -3451,5 +3464,30 @@ mod tests {
         assert_eq!(occurrences.len(), 1);
         assert!(occurrences[0].all_day);
         assert_eq!(occurrences[0].transparency, Some(Transparency::Transparent));
+    }
+
+    #[test]
+    fn test_midnight_ending_event_with_end_time_and_duration_occupies_day() {
+        let ev = evaluator();
+        let late = make_range(
+            "late",
+            "Late",
+            DaySelector::Explicit {
+                dates: vec![day("2026-04-01")],
+                except_dates: None,
+                except_between: None,
+            },
+            Some(TimeSelector::Window {
+                start_time: "22:00".to_string(),
+                end_time: Some("00:00".to_string()),
+                repeat_every: None,
+                duration: Some(120),
+            }),
+        );
+
+        let entries = ev.get_timed_entries_for_day(&[late], "2026-04-01");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].start_minutes, 1320);
+        assert_eq!(entries[0].end_minutes, 1440);
     }
 }

@@ -1,0 +1,89 @@
+{
+  "description": "Clicks and hovers on blocked dates leave the selection unchanged.",
+  "dateSelection": [
+    {
+      "config": {
+        "allowSameDay": true,
+        "resetOnThirdClick": true,
+        "blockedDates": ["2026-04-12"]
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-12"
+          },
+          "expected": {
+            "start": null,
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-12"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        }
+      ]
+    },
+    {
+      "config": {
+        "allowSameDay": true,
+        "resetOnThirdClick": true,
+        "blockedDates": ["2026-04-12"]
+      },
+      "steps": [
+        {
+          "action": {
+            "type": "click",
+            "date": "2026-04-10"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "hover",
+            "date": "2026-04-12"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": null
+          }
+        },
+        {
+          "action": {
+            "type": "hover",
+            "date": "2026-04-13"
+          },
+          "expected": {
+            "start": "2026-04-10",
+            "end": null,
+            "preview": "2026-04-13"
+          }
+        }
+      ]
+    }
+  ]
+}

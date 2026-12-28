@@ -1,0 +1,10 @@
+{
+  "description": "Shifting by zero months returns the same date, including the 31st.",
+  "shiftMonth": [
+    {
+      "date": "2026-01-31",
+      "delta": 0,
+      "expected": "2026-01-31"
+    }
+  ]
+}

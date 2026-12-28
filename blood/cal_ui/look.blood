@@ -1,0 +1,96 @@
+/// What a caller can change about the date controls: how they look, what they say, and how dates
+/// are written.
+namespace cal_ui
+
+/// Colours, sizes and type. Give `colors` and override what you need:
+/// `cal_ui.Look { colors: ui.Theme.dark(), cell: 44.0 }`.
+pub struct Look {
+    pub colors: ui.Theme
+    /// Ink on a selected day. `.None` uses `colors.surface`.
+    pub on_accent: Option<ui.Color> = .None
+    /// Edge of a field whose text is wrong.
+    pub danger: ui.Color = ui.Color.from_rgb(0xd64545u32, 1.0)
+    /// Width and height of a day.
+    pub cell: f32 = 36.0
+    /// Space around the fill of a selected day.
+    pub day_inset: f32 = 3.0
+    pub day_radius: f32 = 9.0
+    pub month_gap: f32 = 24.0
+    pub field_height: f32 = 38.0
+    pub field_radius: f32 = 9.0
+    pub button_radius: f32 = 7.0
+    pub panel_radius: f32 = 14.0
+    /// Size of day numbers and buttons. Titles, weekday names and field text scale with it.
+    pub text_pt: f32 = 13.0
+    /// `ui.FACE_*` slots for ordinary, medium and strong text.
+    pub face: u8 = ui.FACE_REGULAR
+    pub face_medium: u8 = ui.FACE_MEDIUM
+    pub face_strong: u8 = ui.FACE_SEMIBOLD
+}
+
+/// Ink on a selected day.
+pub fn Look.ink_on_accent(look: Look) -> ui.Color { look.on_accent ?? look.colors.surface }
+
+/// Fill of the days between the two ends of a range.
+pub fn Look.band(look: Look) -> ui.Color { ui.Color.over_srgb(look.colors.surface, look.colors.accent, 0.2) }
+
+/// How a date is written in a field. `read` must accept what `write` makes.
+pub struct DateFormat {
+    /// Shown in an empty field.
+    pub hint: str
+    pub write: fn(std.time.Date) -> str
+    /// The date `text` names, or `.None` while it is unfinished.
+    pub read: fn(str) -> Option<std.time.Date>
+}
+
+/// `YYYY-MM-DD`.
+pub fn DateFormat.iso() -> DateFormat {
+    DateFormat { hint: "YYYY-MM-DD", write: std.time.format_date, read: read_iso }
+}
+
+fn read_iso(text: str) -> Option<std.time.Date> {
+    try { .Some(std.time.parse_date(text.trim())?) } catch { std.Malformed { .. } => .None }
+}
+
+/// Everything the controls say.
+pub struct Words {
+    pub today: str
+    pub clear: str
+    pub previous_month: str
+    pub next_month: str
+    /// Heading over a month, given its first day.
+    pub month: fn(std.time.Date) -> str
+    /// Heading over a column of days.
+    pub weekday: fn(std.time.Weekday) -> str
+    /// A date as a screen reader should say it.
+    pub spoken: fn(std.time.Date) -> str
+    /// Said after today's date, and after a date that cannot be picked.
+    pub is_today: str
+    pub unavailable: str
+    /// Said after the field's name for the button that opens the calendar.
+    pub calendar: str
+}
+
+/// The default words. Override some with `Words { today: "Now", ..Words.english() }`.
+pub fn Words.english() -> Words {
+    Words {
+        today: "Today"
+        clear: "Clear"
+        previous_month: "Previous month"
+        next_month: "Next month"
+        is_today: "today"
+        unavailable: "unavailable"
+        calendar: "calendar"
+        month: month_title
+        weekday: weekday_title
+        spoken: spoken_date
+    }
+}
+
+fn month_title(first: std.time.Date) -> str { "${std.time.month_long(first.month)} ${first.year}" }
+
+fn weekday_title(day: std.time.Weekday) -> str { std.time.weekday_short(day)[0..2].clone() }
+
+fn spoken_date(date: std.time.Date) -> str {
+    "${std.time.weekday_long(std.time.weekday(date))}, ${std.time.month_long(date.month)} ${date.day.to_u64()}, ${date.year}"
+}

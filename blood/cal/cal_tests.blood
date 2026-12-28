@@ -1,0 +1,24 @@
+namespace cal.cal_tests
+
+fn d(text: str) -> std.time.Date fails { std.Malformed } { std.time.parse_date(text)? }
+
+test "rules refuse dates outside the limits and blocked dates" {
+    let rules = cal.DateRules { min: .Some(d("2026-04-05")?), max: .Some(d("2026-04-20")?), blocked: [d("2026-04-10")?] }
+    assert !rules.allows(d("2026-04-04")?)
+    assert rules.allows(d("2026-04-05")?)
+    assert !rules.allows(d("2026-04-10")?)
+    assert rules.allows(d("2026-04-20")?)
+    assert !rules.allows(d("2026-04-21")?)
+    assert rules.clamp(d("2026-05-01")?) == d("2026-04-20")?
+    assert rules.clamp(d("2026-01-01")?) == d("2026-04-05")?
+}
+
+test "a preview before the start spans backward" {
+    let rules = cal.DateRules {}
+    let s: cal.Selection = .Empty
+    assert s.span() is .None
+    s.click(d("2026-04-10")?, rules, cal.SelectionPolicy {})
+    s.hover(d("2026-04-07")?, rules)
+    let .Some(span) = s.span() else { assert false; return }
+    assert span.0 == d("2026-04-07")? && span.1 == d("2026-04-10")?
+}

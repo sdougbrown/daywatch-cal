@@ -39,6 +39,14 @@ interface CompiledRange {
   fixedBetween: boolean;
 }
 
+const MINUTES_PER_DAY = 1440;
+
+/**
+ * How far back to look for an event still running on a day. It keeps a
+ * nonsense duration from turning one day's lookup into an endless walk.
+ */
+const MAX_CARRY_DAYS = 366;
+
 function buildLookup(size: number, values: readonly number[]): Uint8Array {
   const lookup = new Uint8Array(size);
 
@@ -298,19 +306,23 @@ export class RangeEvaluator {
    * 00:00–24:00 slot. Each entry carries the index of the source range in
    * the input array, so callers can resolve per-range state without
    * re-keying by id.
+   *
+   * An event that began on an earlier day and still runs on `date` is emitted
+   * from 00:00 to its end, or to 24:00 when it runs on. An event that begins on
+   * `date` keeps its full length, so its endMinutes can pass 1440.
    */
   getTimedEntriesForDay(ranges: DateRange[], date: string): TimedEntry[] {
     const entries: TimedEntry[] = [];
 
     for (let index = 0; index < ranges.length; index++) {
       const range = ranges[index];
-      if (!this.isDateInRange(date, range)) continue;
       // Free — never occupies time.
       if (isFreeRange(range)) {
         continue;
       }
 
       if (!this.hasTimeFields(range)) {
+        if (!this.isDateInRange(date, range)) continue;
         entries.push({
           slot: {
             startTime: '00:00',
@@ -327,19 +339,28 @@ export class RangeEvaluator {
         continue;
       }
 
-      const timeSlots = this.getTimeSlots(date, range);
-      for (const slot of timeSlots) {
-        const startMinutes = timeToMinutes(slot.startTime);
-        const endMinutes = slot.endTime
-          ? // Adds 1440 per day for cross-midnight slots. Multi-day spans (>24h
-            // duration) would need the actual day difference, but cal-rules
-            // policies currently constrain durations to fit within a single day.
-            timeToMinutes(slot.endTime) + (slot.endDate ? 1440 : 0)
-          : startMinutes + (slot.duration ?? 0);
+      if (this.isDateInRange(date, range)) {
+        for (const slot of this.getTimeSlots(date, range)) {
+          entries.push({
+            slot,
+            startMinutes: timeToMinutes(slot.startTime),
+            endMinutes: this.slotEndMinutes(slot),
+            allDay: false,
+            rangeIndex: index,
+          });
+        }
+      }
 
+      for (const endMinutes of this.carriedEndMinutes(date, range)) {
         entries.push({
-          slot,
-          startMinutes,
+          slot: {
+            startTime: '00:00',
+            endTime: minutesToTime(endMinutes),
+            duration: endMinutes,
+            rangeId: range.id,
+            label: range.label,
+          },
+          startMinutes: 0,
           endMinutes,
           allDay: false,
           rangeIndex: index,
@@ -695,7 +716,8 @@ export class RangeEvaluator {
         seen.add(pairKey);
 
         const overlapStart = Math.max(slots[i].startMinutes, slots[j].startMinutes);
-        const overlapEnd = Math.min(slots[i].endMinutes, slots[j].endMinutes);
+        // The next day reports whatever overlaps after midnight.
+        const overlapEnd = Math.min(slots[i].endMinutes, slots[j].endMinutes, MINUTES_PER_DAY);
 
         conflicts.push({
           rangeA: slots[i].ref,
@@ -850,6 +872,45 @@ export class RangeEvaluator {
   }
 
   // === Private helpers ===
+
+  /**
+   * A slot's end, in minutes from midnight on the day it starts. A duration
+   * that passes midnight wins over endTime, which is only a clock time on some
+   * later day.
+   */
+  private slotEndMinutes(slot: TimeSlot): number {
+    const startMinutes = timeToMinutes(slot.startTime);
+    const durationEnd = startMinutes + (slot.duration ?? 0);
+    if (durationEnd > MINUTES_PER_DAY || !slot.endTime) return durationEnd;
+    return timeToMinutes(slot.endTime) + (slot.endDate ? MINUTES_PER_DAY : 0);
+  }
+
+  /**
+   * Where each event that began before `date` and still runs on it ends, in
+   * minutes from midnight on `date`, capped at 24:00. Only a duration can carry
+   * an event past midnight; a continuous span already emits a slot per day.
+   */
+  private carriedEndMinutes(date: string, range: DateRange): number[] {
+    const ends: number[] = [];
+    const { year, month, day } = parseDate(date);
+
+    for (let back = 1; back <= MAX_CARRY_DAYS; back++) {
+      const offset = back * MINUTES_PER_DAY;
+      // Even a 23:59 start would have ended by now.
+      if (MINUTES_PER_DAY - 1 + (range.duration ?? 0) <= offset) break;
+
+      const startDate = formatDate(new Date(year, month, day - back));
+      if (range.fromDate && compareDates(startDate, range.fromDate) < 0) break;
+      if (!this.isDateInRange(startDate, range)) continue;
+
+      for (const slot of this.getTimeSlots(startDate, range)) {
+        const endMinutes = this.slotEndMinutes(slot) - offset;
+        if (endMinutes > 0) ends.push(Math.min(endMinutes, MINUTES_PER_DAY));
+      }
+    }
+
+    return ends;
+  }
 
   /**
    * Check if dateB is exactly the day after dateA.

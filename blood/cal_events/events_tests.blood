@@ -1,0 +1,122 @@
+namespace cal_events.events_tests
+
+fn d(text: str) -> std.time.Date fails { std.Malformed } { std.time.parse_date(text)? }
+
+fn once(day: str, start: u64, minutes: u64) -> cal_events.DateRange fails { std.Malformed } {
+    cal_events.DateRange { id: day.clone(), label: "", days: .Listed([d(day)?]), times: .Once { start, end: .None, minutes: .Some(minutes) } }
+}
+
+/// Starts seen in New York for an event at `hour`:30 on `day`, written in `zone`.
+fn seen(day: str, hour: u64, zone: str) -> Vec<u64> needs { std.sys.Fs } fails { std.Malformed, time.TzError, std.sys.IoError } {
+    let r = once(day, hour * 60 + 30, 30)?
+    r.zone = .Some(time.load_system(zone)?)
+    let starts: Vec<u64> = []
+    for slot in r.slots(d(day)?, time.load_system("America/New_York")?) { starts.push(slot.start) }
+    starts
+}
+
+test "only the hour the clocks skip is missing on a daylight saving day" {
+    provide { std.sys.Host } {
+        for hour in 0..24u64 {
+            let want: Vec<u64> = if hour == 2 { [] } else { [hour * 60 + 30] }
+            assert seen("2026-03-08", hour, "America/New_York")? == want
+            assert seen("2026-11-01", hour, "America/New_York")? == [hour * 60 + 30]
+        }
+        // 01:30 happens twice in New York. The first is 22:30 the evening before in Los Angeles.
+        let r = once("2026-11-01", 90, 30)?
+        r.zone = .Some(time.load_system("America/New_York")?)
+        assert r.slots(d("2026-11-01")?, time.load_system("America/Los_Angeles")?)[0].start == 22 * 60 + 30
+        assert seen("2026-04-01", 9, "Asia/Kolkata")? == [0]
+    }
+}
+
+test "a listed day that is excluded is not expanded" {
+    let r = cal_events.DateRange { id: "r", label: "", days: .Listed([d("2026-04-02")?, d("2026-04-01")?]), except: [d("2026-04-02")?] }
+    assert r.days_between(d("2026-04-01")?, d("2026-04-05")?) == [d("2026-04-01")?]
+}
+
+test "weeks before the anchor keep the same rhythm" {
+    let r = cal_events.DateRange { id: "r", label: "", days: .Repeating(cal_events.Pattern { weekdays: [.Sun], weeks: 3, week_anchor: .Some(d("2026-01-05")?) }) }
+    assert r.days_between(d("2025-12-01")?, d("2026-02-05")?) == [d("2025-12-21")?, d("2026-01-11")?, d("2026-02-01")?]
+}
+
+test "an event is on from its start until just before its end, past midnight too" {
+    let utc = time.TimeZone.utc()
+    let r = once("2026-04-01", 1380, 120)?
+    assert !r.is_at(d("2026-04-01")?, 1379, utc)
+    assert r.is_at(d("2026-04-01")?, 1380, utc)
+    assert r.is_at(d("2026-04-02")?, 59, utc)
+    assert !r.is_at(d("2026-04-02")?, 60, utc)
+    let moment = once("2026-04-01", 600, 0)?
+    assert moment.is_at(d("2026-04-01")?, 600, utc)
+    assert !moment.is_at(d("2026-04-01")?, 601, utc)
+}
+
+test "an event with no end date is found on every day it runs into, and no further" {
+    let utc = time.TimeZone.utc()
+    let events = [once("2026-04-01", 600, 2 * 1440)?]
+    assert cal_events.day_entries(events, d("2026-04-02")?, utc) == [cal_events.Entry { event: 0, start: 0, end: 1440, all_day: false }]
+    assert cal_events.day_entries(events, d("2026-04-03")?, utc) == [cal_events.Entry { event: 0, start: 0, end: 600, all_day: false }]
+    assert cal_events.day_entries(events, d("2026-04-04")?, utc).len() == 0
+}
+
+test "a block over several days is one entry a day" {
+    let utc = time.TimeZone.utc()
+    let shift = cal_events.DateRange {
+        id: "shift", label: "", from: .Some(d("2026-04-01")?), to: .Some(d("2026-04-03")?)
+        times: .Once { start: 1080, end: .Some(480), minutes: .Some(2280) }
+    }
+    let want: [(u64, u64); 3] = [(1080, 1440), (0, 1440), (0, 480)]
+    for i in 0..3u64 {
+        let entries = cal_events.day_entries([shift.clone()], std.time.add_days(d("2026-04-01")?, i.to_i64()), utc)
+        assert entries.len() == 1 && entries[0].start == want[i].0 && entries[0].end == want[i].1
+    }
+    assert cal_events.day_entries([shift], d("2026-04-04")?, utc).len() == 0
+}
+
+test "the next free slot skips full days and short gaps" {
+    let utc = time.TimeZone.utc()
+    let off = cal_events.DateRange { id: "off", label: "", days: .Listed([d("2026-04-01")?]) }
+    let events = [off, once("2026-04-02", 570, 420)?]
+    let hours = cal_events.Hours { start: 540, end: 1020 }
+    let found = cal_events.next_free_slot(events, d("2026-04-01")?, d("2026-04-05")?, 60, utc, hours)
+    assert found == .Some((d("2026-04-03")?, cal_events.Gap { start: 540, end: 1020 }))
+    assert cal_events.next_free_slot(events, d("2026-04-01")?, d("2026-04-02")?, 60, utc, hours) is .None
+}
+
+test "a window written backward takes up no time" {
+    let utc = time.TimeZone.utc()
+    let r = cal_events.DateRange { id: "r", label: "", days: .Listed([d("2026-04-01")?]), times: .Once { start: 1380, end: .Some(60), minutes: .None } }
+    assert cal_events.free_slots([r], d("2026-04-01")?, utc) == [cal_events.Gap { start: 0, end: 1440 }]
+}
+
+test "an event that ends at midnight fills its evening and nothing after" {
+    let utc = time.TimeZone.utc()
+    let r = cal_events.DateRange { id: "r", label: "", days: .Listed([d("2026-04-01")?]), times: .Once { start: 1320, end: .Some(0), minutes: .Some(120) } }
+    assert cal_events.day_entries([r.clone()], d("2026-04-01")?, utc) == [cal_events.Entry { event: 0, start: 1320, end: 1440, all_day: false }]
+    assert cal_events.day_entries([r], d("2026-04-02")?, utc).len() == 0
+}
+
+test "two events that overlap twice in a day are one conflict" {
+    let utc = time.TimeZone.utc()
+    let hours: Vec<u64> = [14, 9]
+    let a = cal_events.DateRange { id: "a", label: "", times: .Hours { hours, minutes: .Some(60) } }
+    let b = a.clone()
+    b.id = "b"
+    // Hours given out of order still come back in order.
+    assert a.slots(d("2026-04-01")?, utc)[0].start == 540
+    assert cal_events.conflicts([a, b], d("2026-04-01")?, utc) == [cal_events.Conflict { a: 0, b: 1, start: 540, end: 600 }]
+}
+
+test "weeks run Monday to Sunday before 1970 too" {
+    let r = cal_events.DateRange { id: "r", label: "", days: .Repeating(cal_events.Pattern { weeks: 2, week_anchor: .Some(d("1969-12-17")?) }) }
+    let on = r.days_between(d("1969-12-10")?, d("1969-12-28")?)
+    assert on.len() == 7 && on[0] == d("1969-12-15")? && on[6] == d("1969-12-21")?
+}
+
+test "a moment inside an event is not a conflict when scored" {
+    let utc = time.TimeZone.utc()
+    let day = d("2026-04-01")?
+    let got = cal_events.score([once("2026-04-01", 540, 120)?, once("2026-04-01", 600, 0)?], day, day, utc)
+    assert got.conflicts == 0 && got.conflict_days == 0
+}

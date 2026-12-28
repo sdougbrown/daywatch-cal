@@ -1,0 +1,281 @@
+/// Runs the event fixtures shared with daywatch-cal's TypeScript and Rust.
+namespace cal_events.conformance_tests
+
+const FIXTURES: str = "../conformance/fixtures"
+
+/// Every member a fixture range may have. An unknown one fails, here and in the structs below.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RangeJson {
+    id: str
+    label: str
+    dates: Option<Vec<str>> = .None
+    fromDate: Option<str> = .None
+    toDate: Option<str> = .None
+    fixedBetween: Option<bool> = .None
+    exceptDates: Option<Vec<str>> = .None
+    exceptBetween: Option<Vec<Vec<str>>> = .None
+    everyDate: Option<Vec<u64>> = .None
+    everyWeekday: Option<Vec<u64>> = .None
+    everyMonth: Option<Vec<u64>> = .None
+    everyWeeks: Option<u64> = .None
+    weekAnchor: Option<str> = .None
+    everyHour: Option<Vec<u64>> = .None
+    startTime: Option<str> = .None
+    endTime: Option<str> = .None
+    repeatEvery: Option<u64> = .None
+    duration: Option<u64> = .None
+    timezone: Option<str> = .None
+    transparency: Option<str> = .None
+    eventType: Option<str> = .None
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct OnJson { date: str, expected: bool, rangeId: Option<str> = .None }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ExpandJson { from: str, to: str, expectedDates: Vec<str> }
+
+@derive(std.Json, Eq, Show)
+@std.Json(deny_unknown_fields)
+struct SlotJson { startTime: str, endTime: Option<str> = .None, duration: Option<u64> = .None }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SlotsJson { date: str, expected: Vec<SlotJson> }
+
+@derive(std.Json, Eq, Show)
+@std.Json(deny_unknown_fields)
+struct RefJson { id: str, label: str, allDay: Option<bool> = .None, eventType: Option<str> = .None }
+
+@derive(std.Json, Eq, Show)
+@std.Json(deny_unknown_fields)
+struct ConflictJson { rangeA: RefJson, rangeB: RefJson, date: str, overlapStart: str, overlapEnd: str }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ConflictsJson { date: str, expected: Vec<ConflictJson> }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct OptionsJson {
+    dayStart: Option<str> = .None
+    dayEnd: Option<str> = .None
+    minDuration: Option<u64> = .None
+    focusBlockMinutes: Option<u64> = .None
+}
+
+@derive(std.Json, Eq, Show)
+@std.Json(deny_unknown_fields)
+struct FreeJson { date: str, startTime: str, endTime: str, duration: u64 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct FreeSlotsJson { date: str, options: OptionsJson, expected: Vec<FreeJson> }
+
+@derive(std.Json, Copy)
+@std.Json(deny_unknown_fields)
+struct ScoreJson { conflicts: u64, freeMinutes: u64, focusBlocks: u64, avgContextSwitches: f64, conflictDays: u64 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ScoresJson { from: str, to: str, options: OptionsJson, expected: ScoreJson }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Fixture {
+    description: str
+    userTimezone: str
+    range: Option<RangeJson> = .None
+    ranges: Option<Vec<RangeJson>> = .None
+    isDateInRange: Option<Vec<OnJson>> = .None
+    expand: Option<Vec<ExpandJson>> = .None
+    timeSlots: Option<Vec<SlotsJson>> = .None
+    findConflicts: Option<Vec<ConflictsJson>> = .None
+    findFreeSlots: Option<Vec<FreeSlotsJson>> = .None
+    scoreSchedule: Option<Vec<ScoresJson>> = .None
+}
+
+fn date(text: str) -> std.time.Date fails { std.Malformed } { std.time.parse_date(text)? }
+
+fn dates(texts: Option<Vec<str>>) -> Vec<std.time.Date> fails { std.Malformed } {
+    let out: Vec<std.time.Date> = []
+    if texts is .Some(list) { for text in list { out.push(date(text)?) } }
+    out
+}
+
+fn one_date(text: Option<str>) -> Option<std.time.Date> fails { std.Malformed } {
+    if text is .Some(t) { .Some(date(t)?) } else { .None }
+}
+
+fn clock(text: str) -> u64 fails { std.Malformed, std.Overflow } {
+    std.num.parse_u64(text[0..2])? * 60 + std.num.parse_u64(text[3..5])?
+}
+
+fn one_clock(text: Option<str>) -> Option<u64> fails { std.Malformed, std.Overflow } {
+    if text is .Some(t) { .Some(clock(t)?) } else { .None }
+}
+
+fn days(r: RangeJson) -> cal_events.Days fails { std.Malformed } {
+    if r.fixedBetween ?? false { return .Every }
+    if r.dates is .Some(_) { return .Listed(dates(r.dates)?) }
+    let pattern = cal_events.Pattern { weeks: r.everyWeeks ?? 1, week_anchor: one_date(r.weekAnchor)? }
+    if r.everyWeekday is .Some(list) { for n in list { pattern.weekdays.push(cal.column_weekday(n, .Sun)) } }
+    if r.everyDate is .Some(list) { for n in list { pattern.days_of_month.push(n) } }
+    if r.everyMonth is .Some(list) { for n in list { pattern.months.push(n) } }
+    let repeats = r.everyWeekday is .Some(_) || r.everyDate is .Some(_) || r.everyMonth is .Some(_) || pattern.weeks > 1
+    if repeats { .Repeating(move pattern) } else { .Every }
+}
+
+fn times(r: RangeJson) -> cal_events.Times fails { std.Malformed, std.Overflow } {
+    if r.everyHour is .Some(hours) { return .Hours { hours: hours.clone(), minutes: r.duration } }
+    let .Some(text) = r.startTime else { return .AllDay }
+    let start = clock(text)?
+    let end = one_clock(r.endTime)?
+    if r.repeatEvery is .Some(every) { return .Repeating { start, end, every, minutes: r.duration } }
+    .Once { start, end, minutes: r.duration }
+}
+
+fn zone(name: str) -> time.TimeZone needs { std.sys.Fs } fails { time.TzError, std.sys.IoError } {
+    if name == "UTC" { time.TimeZone.utc() } else { time.load_system(name)? }
+}
+
+fn range(r: RangeJson) -> cal_events.DateRange needs { std.sys.Fs } fails { std.Malformed, std.Overflow, time.TzError, std.sys.IoError } {
+    let out = cal_events.DateRange {
+        id: r.id.clone()
+        label: r.label.clone()
+        from: one_date(r.fromDate)?
+        to: one_date(r.toDate)?
+        days: days(r)?
+        except: dates(r.exceptDates)?
+        times: times(r)?
+        zone: if r.timezone is .Some(name) { .Some(zone(name)?) } else { .None }
+        busy: r.transparency != .Some("transparent")
+    }
+    if r.exceptBetween is .Some(pairs) { for pair in pairs { out.except_between.push((date(pair[0])?, date(pair[1])?)) } }
+    out
+}
+
+fn show_slot(s: cal_events.Slot) -> SlotJson {
+    let end: Option<str> = if s.end is .Some(e) {
+        .Some(cal_events.format_minutes(if e > cal_events.DAY { e % cal_events.DAY } else { e }))
+    } else { .None }
+    SlotJson {
+        startTime: cal_events.format_minutes(s.start)
+        endTime: end
+        duration: if s.end is .Some(e) { .Some(e - s.start) } else { .None }
+    }
+}
+
+fn show_ref(r: RangeJson) -> RefJson {
+    let all_day = r.everyHour is .None && r.startTime is .None
+    RefJson { id: r.id.clone(), label: r.label.clone(), allDay: if all_day { .Some(true) } else { .None }, eventType: r.eventType.clone() }
+}
+
+fn hours(options: OptionsJson, start: u64, end: u64) -> cal_events.Hours fails { std.Malformed, std.Overflow } {
+    cal_events.Hours { start: one_clock(options.dayStart)? ?? start, end: one_clock(options.dayEnd)? ?? end }
+}
+
+/// Checks everything `f` asserts, and returns how many cases that was.
+fn run(f: Fixture) -> u64 needs { std.sys.Fs } fails { std.Malformed, std.Overflow, time.TzError, std.sys.IoError } {
+    let viewer = zone(f.userTimezone)?
+    let sources: Vec<RangeJson> = []
+    if f.range is .Some(r) { sources.push(r.clone()) }
+    if f.ranges is .Some(list) { for r in list { sources.push(r.clone()) } }
+    let events: Vec<cal_events.DateRange> = []
+    for r in sources { events.push(range(r)?) }
+    let cases: u64 = 0
+    if f.isDateInRange is .Some(list) {
+        for want in list {
+            let at: u64 = 0
+            if want.rangeId is .Some(id) { while events[at].id != id { at += 1 } }
+            assert events[at].is_on(date(want.date)?) == want.expected
+            cases += 1
+        }
+    }
+    if f.expand is .Some(list) {
+        for want in list {
+            let got: Vec<str> = []
+            for day in events[0].days_between(date(want.from)?, date(want.to)?) { got.push(std.time.format_date(day)) }
+            assert got == want.expectedDates
+            cases += 1
+        }
+    }
+    if f.timeSlots is .Some(list) {
+        for want in list {
+            let got: Vec<SlotJson> = []
+            for slot in events[0].slots(date(want.date)?, viewer) { got.push(show_slot(slot)) }
+            assert got == want.expected
+            cases += 1
+        }
+    }
+    if f.findConflicts is .Some(list) {
+        for want in list {
+            let got: Vec<ConflictJson> = []
+            for c in cal_events.conflicts(events, date(want.date)?, viewer) {
+                got.push(ConflictJson {
+                    rangeA: show_ref(sources[c.a]), rangeB: show_ref(sources[c.b]), date: want.date.clone()
+                    overlapStart: cal_events.format_minutes(c.start), overlapEnd: cal_events.format_minutes(c.end)
+                })
+            }
+            assert got == want.expected
+            cases += 1
+        }
+    }
+    if f.findFreeSlots is .Some(list) {
+        for want in list {
+            let got: Vec<FreeJson> = []
+            let within = hours(want.options, 0, cal_events.DAY)?
+            for gap in cal_events.free_slots(events, date(want.date)?, viewer, want.options.minDuration ?? 15, within) {
+                got.push(FreeJson {
+                    date: want.date.clone(), startTime: cal_events.format_minutes(gap.start)
+                    endTime: cal_events.format_minutes(gap.end), duration: gap.end - gap.start
+                })
+            }
+            assert got == want.expected
+            cases += 1
+        }
+    }
+    if f.scoreSchedule is .Some(list) {
+        for want in list {
+            let within = hours(want.options, 540, 1020)?
+            let got = cal_events.score(events, date(want.from)?, date(want.to)?, viewer, want.options.focusBlockMinutes ?? 60, within)
+            assert got.conflicts == want.expected.conflicts
+            assert got.free_minutes == want.expected.freeMinutes
+            assert got.focus_blocks == want.expected.focusBlocks
+            assert got.context_switches_a_day() == want.expected.avgContextSwitches
+            assert got.conflict_days == want.expected.conflictDays
+            cases += 1
+        }
+    }
+    cases
+}
+
+/// Runs every fixture in `category`. An empty category, or a fixture that asserts nothing, fails.
+fn run_category(category: str) needs { std.sys.Fs } fails { std.Malformed, std.Overflow, time.TzError, std.sys.IoError, std.json.Bad } {
+    let dir = std.path.join(FIXTURES, category)
+    let files: u64 = 0
+    for entry in std.sys.Fs.list(dir)? {
+        if !entry.name.ends_with(".json") { continue }
+        let fixture = std.json.decode<Fixture>(std.sys.Fs.read_text(std.path.join(dir, entry.name))?)?
+        assert run(fixture)? > 0
+        files += 1
+    }
+    assert files > 0
+}
+
+test "day selector fixtures" { provide { std.sys.Host } { run_category("day_selector")? } }
+test "exclusion fixtures" { provide { std.sys.Host } { run_category("exclusions")? } }
+test "time selector fixtures" { provide { std.sys.Host } { run_category("time_selector")? } }
+test "time zone fixtures" { provide { std.sys.Host } { run_category("timezone")? } }
+test "conflict fixtures" { provide { std.sys.Host } { run_category("conflicts")? } }
+test "free slot fixtures" { provide { std.sys.Host } { run_category("free_slots")? } }
+test "scoring fixtures" { provide { std.sys.Host } { run_category("scoring")? } }
+
+test "a fixture member this runner does not know fails to decode" {
+    let text = "{\"description\":\"\",\"userTimezone\":\"UTC\",\"somethingNew\":[]}"
+    let result: Result<Fixture, std.json.Bad> = try std.json.decode<Fixture>(text)
+    assert result.is_err()
+}

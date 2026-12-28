@@ -1,0 +1,57 @@
+/// How broken up a schedule is.
+namespace cal_events
+
+/// Totals over the days scored.
+@derive(Copy, Eq, Show)
+pub struct Score {
+    /// Pairs of overlapping times, counted on each day they overlap.
+    pub conflicts: u64 = 0
+    pub conflict_days: u64 = 0
+    /// Free minutes within working hours.
+    pub free_minutes: u64 = 0
+    /// Gaps long enough to concentrate in.
+    pub focus_blocks: u64 = 0
+    /// Changes from one event to another. See `context_switches_a_day`.
+    pub context_switches: u64 = 0
+    pub days: u64 = 0
+}
+
+/// Mean changes of event in a day.
+pub fn Score.context_switches_a_day(s: Score) -> f64 {
+    if s.days == 0 { 0.0 } else { s.context_switches.to_f64() / s.days.to_f64() }
+}
+
+/// Scores every day from `from` to `to`. `focus` is the shortest gap that counts as a focus block.
+pub fn score(
+    events: [DateRange], from: std.time.Date, to: std.time.Date, viewer: time.TimeZone,
+    focus: u64 = 60, hours: Hours = Hours { start: 540, end: 1020 },
+) -> Score {
+    let total = Score {}
+    for day in std.time.days_from_civil(from)..std.time.days_from_civil(to) + 1 {
+        let entries = day_entries(events, std.time.civil_from_days(day), viewer)
+        let clashes = overlapping_pairs(entries)
+        total.days += 1
+        total.conflicts += clashes
+        if clashes > 0 { total.conflict_days += 1 }
+        for gap in gaps(entries, 1, hours) {
+            total.free_minutes += gap.end - gap.start
+            if gap.end - gap.start >= focus { total.focus_blocks += 1 }
+        }
+        for i in 1..entries.len() {
+            if events[entries[i].event].id != events[entries[i - 1].event].id { total.context_switches += 1 }
+        }
+    }
+    total
+}
+
+/// Pairs that overlap, an event with itself included. `entries` are in order of start.
+priv fn overlapping_pairs(entries: [Entry]) -> u64 {
+    let pairs: u64 = 0
+    for i in 0..entries.len() {
+        for j in i + 1..entries.len() {
+            if entries[j].start >= entries[i].end { break }
+            if entries[j].end > entries[j].start { pairs += 1 }
+        }
+    }
+    pairs
+}

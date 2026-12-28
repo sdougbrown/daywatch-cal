@@ -414,3 +414,74 @@ test "the panel is exactly as tall as what it holds" {
     let .Some(foot) = r.w.rect_of(due_id().child("float").child("panel").child("foot")) else { assert false; return }
     assert foot.y + foot.h + 12.0 == panel.y + panel.h
 }
+
+/// A mounted `Placed` in a 400 by 500 window, focused with the field 20 points from the top.
+struct PlacedRig { app: Placed, w: ui.Scene<cal_ui.DateInputMsg>, sh: ui.Window }
+
+fn placed_rig() -> PlacedRig fails { std.Malformed } {
+    let config = cal_ui.CalendarConfig { today: d("2026-12-28")? }
+    let r = PlacedRig {
+        app: Placed { input: cal_ui.DateInput.new(.None, config), config, above: 20.0 }
+        w: ui.Scene.open<cal_ui.DateInputMsg>(512, 400.0, 500.0)
+        sh: ui.Window.headless(.Light)
+    }
+    r.w.prefer(.Instant)
+    r.frame()
+    r.send(.Focus { id: ui.key("root").child("due").child("field").child("entry").child("text") })
+    r
+}
+
+fn PlacedRig.frame(mut r: PlacedRig) { let _ = r.w.step_with(r.app, mut r.sh, ui.OutlineText {}, draw_placed) }
+
+fn PlacedRig.send(mut r: PlacedRig, ev: ui.Input) {
+    r.w.input_with(mut r.app, ev, draw_placed, on_placed)
+    r.frame()
+}
+
+/// Whether the open panel is above the field.
+fn PlacedRig.above(r: PlacedRig) -> bool {
+    let due = ui.key("root").child("due")
+    let .Some(field) = r.w.rect_of(due.child("field")) else { assert false; return false }
+    let .Some(panel) = r.w.rect_of(due.child("float").child("panel")) else { assert false; return false }
+    panel.y < field.y
+}
+
+test "a field that moved after it took focus is placed where it is now" {
+    let r = placed_rig()?
+    r.app.above = 440.0
+    r.w.invalidate()
+    r.frame()
+    r.send(.Key { key: .Down })
+    assert r.above()
+
+    let p = placed_rig()?
+    p.app.above = 440.0
+    p.w.invalidate()
+    p.frame()
+    let toggle = ui.key("root").child("due").child("field").child("toggle")
+    let .Some(at) = p.w.rect_of(toggle) else { assert false; return }
+    p.send(.Move { x: at.x + 5.0, y: at.y + 5.0 })
+    p.send(.Activate { id: toggle })
+    assert p.above()
+}
+
+test "large text makes the calendar's rows taller" {
+    let config = cal_ui.CalendarConfig { today: d("2026-12-28")? }
+    let input = cal_ui.DateInput.new(.None, config)
+    input.open = true
+    let w = ui.Scene.open<cal_ui.DateInputMsg>(512, 900.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(input, mut sh, ui.OutlineText {}) { s, mut v =>
+        let look = cal_ui.Look { colors: ui.Theme.light(), text_pt: 32.0, cell: 60.0 }
+        cal_ui.date_input(mut v, "due", "Due", s, config, look, 300.0)
+    }
+    let panel = ui.key("due").child("float").child("panel")
+    let body = panel.child("calendar").child("body")
+    let .Some(head) = w.rect_of(body.child("head")) else { assert false; return }
+    let .Some(foot) = w.rect_of(panel.child("foot")) else { assert false; return }
+    let .Some(all) = w.rect_of(panel) else { assert false; return }
+    // The month arrows are the largest text in it, at 37 points.
+    assert head.h >= 37.0
+    assert foot.y + foot.h + 12.0 == all.y + all.h
+}

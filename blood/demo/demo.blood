@@ -174,13 +174,19 @@ pub fn on(mut s: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
     match move msg {
         .Depart(m) => {
             s.back.open = false
+            s.remind.open = false
             s.depart.on(move m, depart_config(s), form_id("depart"), mut cmds)
         }
         .Return(m) => {
             s.depart.open = false
+            s.remind.open = false
             s.back.on(move m, return_config(s), form_id("return"), mut cmds)
         }
-        .Remind(m) => s.remind.on(move m, remind_config(s), remind_id(), mut cmds)
+        .Remind(m) => {
+            s.depart.open = false
+            s.back.open = false
+            s.remind.on(move m, remind_config(s), remind_id(), mut cmds)
+        }
         .Range(m) => {
             let config = range_config(s)
             s.range.on(m, config, range_id(), mut cmds)

@@ -39,7 +39,7 @@ The web build needs `wasm-ld`, and finds the one in a Rust toolchain if there is
 | To change | Use |
 |---|---|
 | Dates allowed | `CalendarConfig.rules`: `min`, `max` and single `blocked` dates. The default allows every date. |
-| Side the calendar opens on | `CalendarConfig.side`: `.Below`, `.Above`, or `.Auto`, the default, which goes above when it does not fit below |
+| Side the calendar opens on | `CalendarConfig.side`: `.Below`, `.Above`, or `.Auto`, the default, which goes above when it does not fit below and there is more room above. Set a side inside anything that scrolls or clips: `.Auto` measures the window |
 | Months shown, first day of the week | `CalendarConfig.months`, `week_start` |
 | Colours, sizes, corners, text size, faces | `Look` |
 | Wording and month, weekday and spoken names | `CalendarConfig.words` |

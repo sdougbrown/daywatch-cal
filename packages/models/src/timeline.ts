@@ -12,6 +12,8 @@ export interface TimelineModelConfig {
   endHour?: number;
   /** Slot granularity in minutes: 15, 30, or 60. Default: 60 */
   intervalMinutes?: number;
+  /** IANA timezone for reading event wall times. Default: runtime local timezone */
+  userTimezone?: string;
 }
 
 export interface TimelineModel {
@@ -20,7 +22,7 @@ export interface TimelineModel {
 }
 
 export function buildTimelineModel(config: TimelineModelConfig): TimelineModel {
-  const { date, events, startHour, endHour, intervalMinutes } = config;
+  const { date, events, startHour, endHour, intervalMinutes, userTimezone } = config;
 
   const grid = new TimelineGrid({
     date,
@@ -28,6 +30,7 @@ export function buildTimelineModel(config: TimelineModelConfig): TimelineModel {
     startHour,
     endHour,
     intervalMinutes,
+    userTimezone,
   });
 
   return { slots: grid.slots };

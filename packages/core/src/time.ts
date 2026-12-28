@@ -226,6 +226,101 @@ export function getTimeInTimezone(date: Date, timezone: string): { hour: number;
   return { hour: parts.hour, minute: parts.minute };
 }
 
+const MINUTES_PER_DAY = 24 * 60;
+
+export interface DayMinutes {
+  /** Start minute from midnight on the target day (0..1440). */
+  startMinutes: number;
+  /** End minute from midnight on the target day (0..1440), always >= startMinutes. */
+  endMinutes: number;
+}
+
+function wallDateAndMinutes(instant: Date, timezone?: string): { date: string; minutes: number } {
+  if (timezone) {
+    const parts = getZonedDateTimeParts(instant, timezone);
+    return {
+      date: `${parts.year}-${TWO_DIGITS[parts.month]}-${TWO_DIGITS[parts.day]}`,
+      minutes: parts.hour * 60 + parts.minute,
+    };
+  }
+  return {
+    date: formatDate(instant),
+    minutes: instant.getHours() * 60 + instant.getMinutes(),
+  };
+}
+
+/**
+ * Compute an interval's start and end minutes on a calendar day (`YYYY-MM-DD`).
+ *
+ * Clips multi-day intervals to `[0, 1440]` on `date` and returns `null` when
+ * the interval does not overlap `date` (including an earlier-day interval that
+ * ends at exact `00:00` on `date`). When the autumn DST fold repeats a wall
+ * hour so `end` falls at or before `start` on the same day while `end > start`,
+ * uses elapsed time from `startMinutes` instead of wall-clock subtraction.
+ * Across a spring-forward jump, preserves the wall-clock span on the 24-hour
+ * day axis.
+ *
+ * When `timezone` is omitted, reads local wall time via `Date`.
+ */
+export function getDayMinutes(
+  start: Date,
+  end: Date | null,
+  date: string,
+  timezone?: string,
+  defaultDurationMinutes: number = 30,
+): DayMinutes | null {
+  const startWall = wallDateAndMinutes(start, timezone);
+  if (startWall.date > date) return null;
+
+  if (end === null) {
+    if (startWall.date !== date) return null;
+    const startMinutes = startWall.minutes;
+    const endMinutes = Math.min(
+      MINUTES_PER_DAY,
+      startMinutes + Math.max(0, defaultDurationMinutes),
+    );
+    return { startMinutes, endMinutes };
+  }
+
+  if (end.getTime() < start.getTime()) {
+    return startWall.date === date
+      ? { startMinutes: startWall.minutes, endMinutes: startWall.minutes }
+      : null;
+  }
+
+  const endWall = wallDateAndMinutes(end, timezone);
+  if (endWall.date < date) return null;
+
+  const startMinutes = startWall.date < date ? 0 : startWall.minutes;
+  let endMinutes: number;
+
+  if (endWall.date > date) {
+    endMinutes = MINUTES_PER_DAY;
+  } else if (startWall.date < date) {
+    const prevWall = wallDateAndMinutes(new Date(end.getTime() - 1), timezone);
+    // An earlier-day interval ending at the start boundary of `date` belongs
+    // only to the previous day (covers 00:00 and midnight DST transitions).
+    if (prevWall.date < date) {
+      return null;
+    }
+    // Second 00:00 after a midnight fall-back fold covers the repeated hour.
+    endMinutes =
+      endWall.minutes === 0 && prevWall.minutes > 0
+        ? Math.min(MINUTES_PER_DAY, prevWall.minutes + 1)
+        : endWall.minutes;
+  } else {
+    endMinutes = endWall.minutes;
+    if (endMinutes <= startMinutes && end.getTime() > start.getTime()) {
+      const elapsed = Math.round((end.getTime() - start.getTime()) / 60_000);
+      endMinutes = Math.min(MINUTES_PER_DAY, startMinutes + elapsed);
+    } else if (endMinutes < startMinutes) {
+      endMinutes = startMinutes;
+    }
+  }
+
+  return { startMinutes, endMinutes };
+}
+
 /**
  * Convert a time from one timezone to another on a given date.
  * Returns the converted time as "HH:mm", or null if the time doesn't exist

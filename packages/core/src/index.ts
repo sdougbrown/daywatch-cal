@@ -11,6 +11,7 @@ export type {
   Month,
   CalendarEvent,
   PositionedEvent,
+  ComputeEventPositionsOptions,
   TimelineSlot,
   CalendarGridConfig,
   TimelineGridConfig,
@@ -64,5 +65,6 @@ export {
   addMinutes,
   formatDateInTimezone,
   getTimeInTimezone,
+  getDayMinutes,
 } from './time.js';
-export type { AddMinutesResult } from './time.js';
+export type { AddMinutesResult, DayMinutes } from './time.js';

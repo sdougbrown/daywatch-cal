@@ -35,4 +35,32 @@ describe('buildTimelineModel', () => {
 
     expect(model.slots).toEqual(grid.slots);
   });
+
+  it('forwards userTimezone to TimelineGrid', () => {
+    const events: CalendarEvent[] = [
+      {
+        id: 'event-tz',
+        title: 'Folded',
+        start: new Date('2026-11-01T06:30:00Z'), // 01:30 CDT in America/Chicago
+        end: new Date('2026-11-01T07:15:00Z'), // 01:15 CST (45 elapsed min)
+        allDay: false,
+        source: 'native',
+        sourceId: 'range-1',
+        editable: true,
+      },
+    ];
+
+    const model = buildTimelineModel({
+      date: '2026-11-01',
+      events,
+      startHour: 0,
+      endHour: 4,
+      intervalMinutes: 60,
+      userTimezone: 'America/Chicago',
+    });
+
+    expect(model.slots[1].events).toHaveLength(1);
+    expect(model.slots[2].events).toHaveLength(1);
+    expect(model.slots[1].events[0].height).toBeCloseTo((45 / 240) * 100, 6);
+  });
 });

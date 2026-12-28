@@ -165,7 +165,7 @@ fn show_slot(s: cal_events.Slot) -> SlotJson {
     SlotJson {
         startTime: cal_events.format_minutes(s.start)
         endTime: end
-        duration: if s.end is .Some(e) { .Some(e - s.start) } else { .None }
+        duration: if s.end is .Some(e) && e >= s.start { .Some(e - s.start) } else { .None }
     }
 }
 

@@ -87,6 +87,8 @@ test "the next free slot skips full days and short gaps" {
 test "a window written backward takes up no time" {
     let utc = time.TimeZone.utc()
     let r = cal_events.DateRange { id: "r", label: "", days: .Listed([d("2026-04-01")?]), times: .Once { start: 1380, end: .Some(60), minutes: .None } }
+    assert r.slots(d("2026-04-01")?, utc) == [cal_events.Slot { start: 1380, end: .Some(60) }]
+    assert !r.is_at(d("2026-04-01")?, 1380, utc)
     assert cal_events.free_slots([r], d("2026-04-01")?, utc) == [cal_events.Gap { start: 0, end: 1440 }]
 }
 
@@ -119,4 +121,36 @@ test "a moment inside an event is not a conflict when scored" {
     let day = d("2026-04-01")?
     let got = cal_events.score([once("2026-04-01", 540, 120)?, once("2026-04-01", 600, 0)?], day, day, utc)
     assert got.conflicts == 0 && got.conflict_days == 0
+}
+
+test "the first of two identical times is used east of Greenwich too" {
+    provide { std.sys.Host } {
+        let r = once("2026-10-25", 90, 30)?
+        r.zone = .Some(time.load_system("Europe/London")?)
+        assert r.slots(d("2026-10-25")?, time.TimeZone.utc())[0].start == 30
+    }
+}
+
+test "an end at midnight in a zone is the end of the day" {
+    provide { std.sys.Host } {
+        let utc = time.TimeZone.utc()
+        let new_york = time.load_system("America/New_York")?
+        let day = d("2026-04-01")?
+        // Written as 24:00, and 20:00 in New York, which is midnight in UTC.
+        for end in [1440u64, 1200] {
+            let r = cal_events.DateRange { id: "r", label: "", days: .Listed([day]), times: .Once { start: 1080, end: .Some(end), minutes: .None } }
+            r.zone = .Some(if end == 1440 { time.TimeZone.utc() } else { new_york.clone() })
+            assert r.slots(day, utc)[0].end == .Some(1440)
+            assert r.is_at(day, 1439, utc)
+        }
+        // 24:00 is a time to end, not to start.
+        let none = cal_events.DateRange { id: "n", label: "", times: .Hours { hours: [24], minutes: .Some(60) }, zone: .Some(time.TimeZone.utc()) }
+        assert none.slots(day, utc).len() == 0
+    }
+}
+
+test "an entry keeps its length past midnight" {
+    let utc = time.TimeZone.utc()
+    let events = [once("2026-04-01", 1380, 120)?]
+    assert cal_events.day_entries(events, d("2026-04-01")?, utc)[0].end == 1500
 }

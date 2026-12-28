@@ -9,10 +9,11 @@ Calendar logic and date controls in [Blood](https://github.com/anomalyco/blood).
 | `cal_ui` | `date_input`, a typed field with a calendar under it, and `calendar`, for one or more months. |
 | `demo` | A trip form that uses both. |
 
-Between them, `cal` and `cal_events` cover the TypeScript core except spans, timelines and the year grid. Events differ in three ways:
+Between them, `cal` and `cal_events` cover the TypeScript core except spans, timelines and the year grid. Events differ in four ways:
 
-- **Lists:** an empty list of weekdays, days or months matches any day. In TypeScript it matches none.
+- **Empty lists:** no weekdays, days of the month or months means any day, and no listed dates means none. TypeScript does the opposite.
 - **Daylight saving:** only the hour the clocks skip has no events.
+- **Midnight:** in an event with a time zone, an end at midnight is the end of that day. In TypeScript the event takes up no time.
 - **Excluded days:** `days_between` leaves them out of a listed set of dates too.
 
 As in TypeScript, an event keeps the date it was written for when its time is shown in another zone.

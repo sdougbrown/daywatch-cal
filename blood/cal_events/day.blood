@@ -8,8 +8,8 @@ priv const CARRY_DAYS: u64 = 366
 @derive(Copy, Eq, Show)
 pub struct Slot {
     pub start: u64
-    /// Past 1440 when it runs into later days. `.None` for a moment. Not after `start` when a window
-    /// was written backward, which takes up no time.
+    /// Past 1440 when it runs into later days. `.None` for a moment. Before `start` when the
+    /// window was written backward, or its end is past midnight for the viewer. It takes up no time.
     pub end: Option<u64>
 }
 
@@ -19,7 +19,7 @@ pub struct Entry {
     /// Index of the event in the list given.
     pub event: u64
     pub start: u64
-    /// Past 1440 when it runs into later days. The same as `start` for a moment.
+    /// Past 1440 when it runs into later days. The same as `start` for anything that takes no time.
     pub end: u64
     pub all_day: bool
 }
@@ -55,11 +55,12 @@ pub fn format_minutes(minutes: u64) -> str {
 }
 
 /// `minutes` on `date` in `zone`, as the time of day where `viewer` is. `.None` when the clocks skip
-/// it. A time that happens twice is the first.
+/// it, or it is not a time of day. A time that happens twice is the first.
 ///
 /// The date does not follow: an event stays on the day it was written for.
 priv fn seen_from(viewer: time.TimeZone, zone: Option<time.TimeZone>, date: std.time.Date, minutes: u64) -> Option<u64> {
     let .Some(there) = zone else { return .Some(minutes) }
+    if minutes >= DAY { return .None }
     let local = std.time.days_from_civil(date) * 86400 + minutes.to_i64() * 60
     let offset = match there.resolve_local(local) {
         .Unique(at) => at.offset_secs
@@ -72,10 +73,19 @@ priv fn seen_from(viewer: time.TimeZone, zone: Option<time.TimeZone>, date: std.
     .Some(of_day.to_u64())
 }
 
+/// [[seen_from]] for the end of an event. Midnight is the end of the day, not its start.
+priv fn end_seen_from(viewer: time.TimeZone, zone: Option<time.TimeZone>, date: std.time.Date, end: Option<u64>) -> Option<u64> {
+    let .Some(minutes) = end else { return .None }
+    if zone is .None { return end }
+    let .Some(last) = seen_from(viewer, zone, date, if minutes == DAY { DAY - 1 } else { minutes }) else { return .None }
+    if minutes == DAY { return .Some(last + 1) }
+    .Some(if last == 0 { DAY } else { last })
+}
+
 /// `minutes`, unless there are none.
 priv fn some_time(minutes: Option<u64>) -> Option<u64> { if minutes is .Some(n) && n > 0 { .Some(n) } else { .None } }
 
-/// Whether the event is one block from its first day to its last, given where its first day starts.
+/// Whether the event is one block from its first day to its last, given its start on the day in question.
 priv fn DateRange.is_one_block(r: DateRange, start: u64) -> bool {
     let .Once { minutes: .Some(minutes), .. } = r.times else { return false }
     let .Some(from) = r.from else { return false }
@@ -97,7 +107,7 @@ pub fn DateRange.slots(r: DateRange, date: std.time.Date, viewer: time.TimeZone)
         }
         .Once { start, end, minutes } => {
             let .Some(at) = seen_from(viewer, r.zone, date, start) else { return slots }
-            let until: Option<u64> = if end is .Some(e) { seen_from(viewer, r.zone, date, e) } else { .None }
+            let until = end_seen_from(viewer, r.zone, date, end)
             if r.is_one_block(at) {
                 let last = r.to == .Some(date)
                 slots.push(Slot {
@@ -113,7 +123,7 @@ pub fn DateRange.slots(r: DateRange, date: std.time.Date, viewer: time.TimeZone)
         .Repeating { start, end, every, minutes } => {
             if every == 0 { return slots }
             let .Some(at) = seen_from(viewer, r.zone, date, start) else { return slots }
-            let until: Option<u64> = if end is .Some(e) { seen_from(viewer, r.zone, date, e) } else { .None }
+            let until = end_seen_from(viewer, r.zone, date, end)
             let stop = until ?? DAY
             while at < stop {
                 slots.push(slot_for(at, minutes))

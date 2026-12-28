@@ -1,5 +1,28 @@
-import type { TimelineGridConfig, TimelineSlot, PositionedEvent, CalendarEvent } from './types.js';
-import { formatTime } from './time.js';
+import type {
+  TimelineGridConfig,
+  TimelineSlot,
+  PositionedEvent,
+  CalendarEvent,
+  ComputeEventPositionsOptions,
+} from './types.js';
+import { formatDate, formatDateInTimezone, formatTime, getDayMinutes } from './time.js';
+import type { DayMinutes } from './time.js';
+
+function resolveEventDayMinutes(
+  event: CalendarEvent,
+  date?: string,
+  timezone?: string,
+): DayMinutes | null {
+  const targetDate =
+    date ?? (timezone ? formatDateInTimezone(event.start, timezone) : formatDate(event.start));
+  return getDayMinutes(event.start, event.end, targetDate, timezone);
+}
+
+interface PositionedSpan {
+  positioned: PositionedEvent;
+  startMin: number;
+  endMin: number;
+}
 
 /**
  * TimelineGrid — produces the data structure for rendering hourly/timeline
@@ -14,6 +37,7 @@ export class TimelineGrid {
   private endHour: number;
   private intervalMinutes: number;
   private events: CalendarEvent[];
+  private userTimezone?: string;
 
   constructor(config: TimelineGridConfig) {
     this.date = config.date;
@@ -21,12 +45,16 @@ export class TimelineGrid {
     this.endHour = config.endHour ?? 24;
     this.intervalMinutes = config.intervalMinutes ?? 60;
     this.events = config.events;
+    this.userTimezone = config.userTimezone;
     this.slots = this.generate();
   }
 
   private generate(): TimelineSlot[] {
     const slots: TimelineSlot[] = [];
-    const positioned = computeEventPositions(this.events, this.startHour, this.endHour);
+    const positionedSpans = computePositionedSpans(this.events, this.startHour, this.endHour, {
+      date: this.date,
+      timezone: this.userTimezone,
+    });
 
     let currentMinutes = this.startHour * 60;
     const endMinutes = this.endHour * 60;
@@ -38,11 +66,9 @@ export class TimelineGrid {
 
       // Find events that overlap this slot
       const slotEnd = currentMinutes + this.intervalMinutes;
-      const overlapping = positioned.filter((pe) => {
-        const eventStart = this.getEventStartMinutes(pe.event);
-        const eventEnd = this.getEventEndMinutes(pe.event);
-        return eventStart < slotEnd && eventEnd > currentMinutes;
-      });
+      const overlapping = positionedSpans
+        .filter(({ startMin, endMin }) => startMin < slotEnd && endMin > currentMinutes)
+        .map(({ positioned }) => positioned);
 
       slots.push({
         time,
@@ -56,18 +82,6 @@ export class TimelineGrid {
 
     return slots;
   }
-
-  private getEventStartMinutes(event: CalendarEvent): number {
-    return event.start.getHours() * 60 + event.start.getMinutes();
-  }
-
-  private getEventEndMinutes(event: CalendarEvent): number {
-    if (event.end) {
-      return event.end.getHours() * 60 + event.end.getMinutes();
-    }
-    // Default to 30 minutes if no end time
-    return this.getEventStartMinutes(event) + 30;
-  }
 }
 
 /**
@@ -78,20 +92,40 @@ export function computeEventPositions(
   events: CalendarEvent[],
   startHour: number = 0,
   endHour: number = 24,
+  options?: ComputeEventPositionsOptions,
 ): PositionedEvent[] {
+  return computePositionedSpans(events, startHour, endHour, options).map(
+    ({ positioned }) => positioned,
+  );
+}
+
+function computePositionedSpans(
+  events: CalendarEvent[],
+  startHour: number,
+  endHour: number,
+  options?: ComputeEventPositionsOptions,
+): PositionedSpan[] {
   if (events.length === 0) return [];
 
   const totalMinutes = (endHour - startHour) * 60;
+  if (totalMinutes <= 0) return [];
   const timelineStart = startHour * 60;
+  const timelineEnd = endHour * 60;
+  const date = options?.date;
+  const timezone = options?.timezone;
+
+  const entries: Array<{ event: CalendarEvent; startMin: number; endMin: number }> = [];
+  for (const event of events) {
+    const span = resolveEventDayMinutes(event, date, timezone);
+    if (!span) continue;
+    entries.push({ event, startMin: span.startMinutes, endMin: span.endMinutes });
+  }
+  if (entries.length === 0) return [];
 
   // Sort by start time, then by duration (longer first)
-  const sorted = [...events].sort((a, b) => {
-    const aStart = a.start.getHours() * 60 + a.start.getMinutes();
-    const bStart = b.start.getHours() * 60 + b.start.getMinutes();
-    if (aStart !== bStart) return aStart - bStart;
-    const aEnd = a.end ? a.end.getHours() * 60 + a.end.getMinutes() : aStart + 30;
-    const bEnd = b.end ? b.end.getHours() * 60 + b.end.getMinutes() : bStart + 30;
-    return bEnd - bStart - (aEnd - aStart); // Longer events first
+  entries.sort((a, b) => {
+    if (a.startMin !== b.startMin) return a.startMin - b.startMin;
+    return b.endMin - b.startMin - (a.endMin - a.startMin); // Longer events first
   });
 
   // Assign columns using a greedy approach
@@ -104,32 +138,27 @@ export function computeEventPositions(
     endMin: number;
   }> = [];
 
-  for (const event of sorted) {
-    const eventStart = event.start.getHours() * 60 + event.start.getMinutes();
-    const eventEnd = event.end
-      ? event.end.getHours() * 60 + event.end.getMinutes()
-      : eventStart + 30;
-
+  for (const entry of entries) {
     // Find the first available column
     let assignedColumn = -1;
     for (let col = 0; col < columnEnds.length; col++) {
-      if (columnEnds[col] <= eventStart) {
+      if (columnEnds[col] <= entry.startMin) {
         assignedColumn = col;
-        columnEnds[col] = eventEnd;
+        columnEnds[col] = entry.endMin;
         break;
       }
     }
 
     if (assignedColumn === -1) {
       assignedColumn = columnEnds.length;
-      columnEnds.push(eventEnd);
+      columnEnds.push(entry.endMin);
     }
 
     assignments.push({
-      event,
+      event: entry.event,
       column: assignedColumn,
-      startMin: eventStart,
-      endMin: eventEnd,
+      startMin: entry.startMin,
+      endMin: entry.endMin,
     });
   }
 
@@ -137,21 +166,27 @@ export function computeEventPositions(
   // We need to find connected components of overlapping events
   const groups = findOverlapGroups(assignments);
 
-  const positioned: PositionedEvent[] = [];
+  const positioned: PositionedSpan[] = [];
 
   for (const group of groups) {
     const maxColumn = Math.max(...group.map((a) => a.column)) + 1;
 
     for (const assignment of group) {
-      const top = ((assignment.startMin - timelineStart) / totalMinutes) * 100;
-      const height = ((assignment.endMin - assignment.startMin) / totalMinutes) * 100;
+      const clippedStart = Math.min(timelineEnd, Math.max(timelineStart, assignment.startMin));
+      const clippedEnd = Math.min(timelineEnd, Math.max(clippedStart, assignment.endMin));
+      const top = ((clippedStart - timelineStart) / totalMinutes) * 100;
+      const height = ((clippedEnd - clippedStart) / totalMinutes) * 100;
 
       positioned.push({
-        event: assignment.event,
-        top: Math.max(0, top),
-        height: Math.min(height, 100 - Math.max(0, top)),
-        column: assignment.column,
-        totalColumns: maxColumn,
+        positioned: {
+          event: assignment.event,
+          top,
+          height,
+          column: assignment.column,
+          totalColumns: maxColumn,
+        },
+        startMin: assignment.startMin,
+        endMin: assignment.endMin,
       });
     }
   }

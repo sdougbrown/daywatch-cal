@@ -15,6 +15,7 @@ import {
   buildDate,
   formatDateInTimezone,
   getTimeInTimezone,
+  getDayMinutes,
 } from '../src/time.js';
 
 describe('time utilities', () => {
@@ -202,6 +203,166 @@ describe('time utilities', () => {
         hour: 10,
         minute: 45,
       });
+    });
+  });
+
+  describe('getDayMinutes', () => {
+    it('computes start and end minutes in the given timezone', () => {
+      expect(
+        getDayMinutes(
+          new Date('2026-03-02T14:00:00Z'),
+          new Date('2026-03-02T15:30:00Z'),
+          '2026-03-02',
+          'America/Chicago',
+        ),
+      ).toEqual({ startMinutes: 480, endMinutes: 570 });
+    });
+
+    it('uses elapsed time when the autumn DST fold moves wall time backward', () => {
+      // 01:30 CDT -> 01:15 CST in America/Chicago (45 elapsed minutes)
+      expect(
+        getDayMinutes(
+          new Date('2026-11-01T06:30:00Z'),
+          new Date('2026-11-01T07:15:00Z'),
+          '2026-11-01',
+          'America/Chicago',
+        ),
+      ).toEqual({ startMinutes: 90, endMinutes: 135 });
+    });
+
+    it('uses elapsed time when the autumn DST fold repeats the exact wall minute', () => {
+      // 01:30 CDT -> 01:30 CST in America/Chicago (60 elapsed minutes)
+      expect(
+        getDayMinutes(
+          new Date('2026-11-01T06:30:00Z'),
+          new Date('2026-11-01T07:30:00Z'),
+          '2026-11-01',
+          'America/Chicago',
+        ),
+      ).toEqual({ startMinutes: 90, endMinutes: 150 });
+    });
+
+    it('keeps wall-clock endpoints after a fold when wall time advances so back-to-back events align', () => {
+      // 00:30 CDT (05:30Z) -> 09:00 CST (15:00Z): 9.5 elapsed hours, ends at the 09:00 wall tick
+      // so a 09:00-10:00 event does not falsely overlap it on a 24-hour grid.
+      expect(
+        getDayMinutes(
+          new Date('2026-11-01T05:30:00Z'),
+          new Date('2026-11-01T15:00:00Z'),
+          '2026-11-01',
+          'America/Chicago',
+        ),
+      ).toEqual({ startMinutes: 30, endMinutes: 540 });
+    });
+
+    it('uses elapsed time when a midnight fold ends at 00:00 on the same day', () => {
+      // America/Havana falls back at 01:00 CDT -> 00:00 CST on 2026-11-01
+      // 00:30 CDT (04:30Z) -> 00:00 CST (05:00Z) = 30 elapsed minutes
+      expect(
+        getDayMinutes(
+          new Date('2026-11-01T04:30:00Z'),
+          new Date('2026-11-01T05:00:00Z'),
+          '2026-11-01',
+          'America/Havana',
+        ),
+      ).toEqual({ startMinutes: 30, endMinutes: 60 });
+    });
+
+    it('handles overnight intervals ending at midnight DST transitions', () => {
+      // America/Havana fall-back: 2026-10-31 23:30 CDT -> second midnight 2026-11-01 00:00 CST
+      // covers 00:00..01:00 CDT on 2026-11-01 (60 minutes).
+      expect(
+        getDayMinutes(
+          new Date('2026-11-01T03:30:00Z'),
+          new Date('2026-11-01T05:00:00Z'),
+          '2026-11-01',
+          'America/Havana',
+        ),
+      ).toEqual({ startMinutes: 0, endMinutes: 60 });
+
+      // America/Havana spring-forward: 2026-03-07 23:30 CST -> 2026-03-08 01:00 CDT
+      // ends at the exact boundary of 2026-03-08 (0 elapsed minutes on 2026-03-08).
+      expect(
+        getDayMinutes(
+          new Date('2026-03-08T04:30:00Z'),
+          new Date('2026-03-08T05:00:00Z'),
+          '2026-03-08',
+          'America/Havana',
+        ),
+      ).toBeNull();
+    });
+
+    it('keeps the wall-clock span across the spring-forward DST jump', () => {
+      // 01:30 CST -> 03:15 CDT in America/Chicago (45 elapsed, 105 wall minutes)
+      expect(
+        getDayMinutes(
+          new Date('2026-03-08T07:30:00Z'),
+          new Date('2026-03-08T08:15:00Z'),
+          '2026-03-08',
+          'America/Chicago',
+        ),
+      ).toEqual({ startMinutes: 90, endMinutes: 195 });
+    });
+
+    it('clips multi-day intervals and excludes off-day or midnight-ending intervals', () => {
+      // 2026-03-01 23:00 CST -> 2026-03-03 01:30 CST
+      const start = new Date('2026-03-02T05:00:00Z');
+      const end = new Date('2026-03-03T07:30:00Z');
+      expect(getDayMinutes(start, end, '2026-02-28', 'America/Chicago')).toBeNull();
+      expect(getDayMinutes(start, end, '2026-03-01', 'America/Chicago')).toEqual({
+        startMinutes: 1380,
+        endMinutes: 1440,
+      });
+      expect(getDayMinutes(start, end, '2026-03-02', 'America/Chicago')).toEqual({
+        startMinutes: 0,
+        endMinutes: 1440,
+      });
+      expect(getDayMinutes(start, end, '2026-03-03', 'America/Chicago')).toEqual({
+        startMinutes: 0,
+        endMinutes: 90,
+      });
+      expect(getDayMinutes(start, end, '2026-03-04', 'America/Chicago')).toBeNull();
+
+      // Ends at exact midnight of 2026-03-02 -> belongs only to 2026-03-01
+      const midnightEnd = new Date('2026-03-02T06:00:00Z');
+      expect(getDayMinutes(start, midnightEnd, '2026-03-01', 'America/Chicago')).toEqual({
+        startMinutes: 1380,
+        endMinutes: 1440,
+      });
+      expect(getDayMinutes(start, midnightEnd, '2026-03-02', 'America/Chicago')).toBeNull();
+    });
+
+    it('applies default duration when end is null and caps at 1440', () => {
+      const late = new Date('2026-03-03T05:45:00Z'); // 2026-03-02 23:45 CST
+      expect(getDayMinutes(late, null, '2026-03-02', 'America/Chicago')).toEqual({
+        startMinutes: 1425,
+        endMinutes: 1440,
+      });
+      expect(getDayMinutes(late, null, '2026-03-03', 'America/Chicago')).toBeNull();
+    });
+
+    it('never returns endMinutes below startMinutes for inverted instants', () => {
+      const start = new Date('2026-03-02T16:00:00Z');
+      const end = new Date('2026-03-02T15:00:00Z');
+      expect(getDayMinutes(start, end, '2026-03-02', 'America/Chicago')).toEqual({
+        startMinutes: 600,
+        endMinutes: 600,
+      });
+
+      // Inverted instants inside an autumn fold where end has a higher wall minute
+      expect(
+        getDayMinutes(
+          new Date('2026-11-01T07:15:00Z'), // 01:15 CST
+          new Date('2026-11-01T06:30:00Z'), // 01:30 CDT (45 min earlier)
+          '2026-11-01',
+          'America/Chicago',
+        ),
+      ).toEqual({ startMinutes: 75, endMinutes: 75 });
+
+      // Negative defaultDurationMinutes clamps to 0
+      expect(
+        getDayMinutes(new Date('2026-03-02T14:00:00Z'), null, '2026-03-02', 'America/Chicago', -15),
+      ).toEqual({ startMinutes: 480, endMinutes: 480 });
     });
   });
 });

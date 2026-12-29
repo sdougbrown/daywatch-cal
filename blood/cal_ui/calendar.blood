@@ -76,8 +76,14 @@ pub fn CalendarState.at(date: std.time.Date) -> CalendarState {
     CalendarState { month: cal.month_start(date), cursor: date }
 }
 
-/// Puts the cursor on `date`, changing month only if `date` is not already showing.
+/// Shows the days with the cursor on `date`, changing month only if `date` is not already showing.
 pub fn CalendarState.show(mut s: CalendarState, date: std.time.Date, months: u64) {
+    s.view = .Days
+    s.move_cursor(date, months)
+}
+
+/// [[CalendarState.show]] without leaving a choice of months or years.
+priv fn CalendarState.move_cursor(mut s: CalendarState, date: std.time.Date, months: u64) {
     s.cursor = date
     let offset = month_number(date) - month_number(s.month)
     if offset < 0 {
@@ -171,7 +177,7 @@ priv fn CalendarState.page(mut s: CalendarState, n: i64, config: CalendarConfig)
     if found is .None { found = config.rules.seek(wanted, if n < 0 { -1 } else { 1 }) }
     let .Some(landed) = found else { return }
     s.month = month
-    s.show(landed, config.months)
+    s.move_cursor(landed, config.months)
 }
 
 /// Whether the cursor's day, month or year can be picked.

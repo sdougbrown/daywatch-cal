@@ -623,6 +623,13 @@ test "each heading opens the choice for its own month" {
     assert r.w.focused() == cal_ui.choice_id(trip_id(), 0)
 }
 
+test "showing a date leaves the choice of months or years" {
+    let s = cal_ui.CalendarState.at(d("2026-12-28")?)
+    s.view = .Years
+    s.show(d("2027-03-04")?, 1)
+    assert s.view == .Days && s.month == d("2027-03-01")?
+}
+
 test "every month a range covers is marked" {
     let r = rig()?
     r.app.config.rules = cal.DateRules {}

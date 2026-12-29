@@ -6,6 +6,8 @@
 <style>
   body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: #e9e3d6; font: 14px system-ui, sans-serif; }
   #surface { position: relative; width: min(100vw, 640px); height: 660px; overflow: hidden; border-radius: 18px; box-shadow: 0 10px 40px #0002; }
+  /* The demo stacks here, so it needs the height. Dragging up and down scrolls the page. */
+  @media (max-width: 640px) { #surface { height: 1120px; border-radius: 0; touch-action: pan-y; } }
   /* Blood draws its own focus. The host focuses this box only to hold the keyboard. */
   #surface:focus { outline: none; }
   /* The host draws fields as HTML inputs with one fixed ink. This grey reads on both themes. */
@@ -15,7 +17,7 @@
   #error { color: #8e2f2f; padding: 0 20px; }
 </style>
 <main>
-  <div id="surface" data-height="660" role="group" aria-label="Date input demo">
+  <div id="surface" data-height="auto" role="group" aria-label="Date input demo">
     <canvas id="back" aria-hidden="true"></canvas>
     <canvas id="labels" aria-hidden="true"></canvas>
     <div id="access"></div>

@@ -240,7 +240,7 @@ priv fn field_input(e: ui.InputEvent, s: DateInput, config: CalendarConfig) -> u
 }
 
 /// Height in points of the panel.
-fn panel_height(look: Look) -> f32 { PANEL_PAD * 2.0 + calendar_height(look) + PANEL_GAP + foot_height(look) }
+fn panel_height(config: CalendarConfig, look: Look) -> f32 { PANEL_PAD * 2.0 + calendar_height(config, look) + PANEL_GAP + foot_height(look) }
 
 priv fn foot_height(look: Look) -> f32 { line_height(30.0, look.text_pt) }
 
@@ -253,7 +253,7 @@ priv fn opens_above(mut v: ui.View<DateInputMsg>, s: DateInput, config: Calendar
             let edge = look.field_height / 2.0 + PANEL_GAP
             let room_above = y - edge
             let room_below = v.height() - y - edge
-            room_below < panel_height(look) && room_above > room_below
+            room_below < panel_height(config, look) && room_above > room_below
         }
     }
 }
@@ -274,7 +274,7 @@ priv fn panel(
         shadow_dy: 8.0
         shadow_alpha: 0.18
     })
-    v.col("panel", ui.Box { style: st, w: .Hug, min_w: calendar_width(config.months, look), h: .Fixed { pt: panel_height(look) }, gap: PANEL_GAP, pad: ui.Insets.xy(0.0, PANEL_PAD) }) { mut v =>
+    v.col("panel", ui.Box { style: st, w: .Hug, min_w: calendar_width(config, look), h: .Fixed { pt: panel_height(config, look) }, gap: PANEL_GAP, pad: ui.Insets.xy(0.0, PANEL_PAD) }) { mut v =>
         v.key(.Escape, CLEAR_MODS, .Close)
         let picked: cal.Selection = if s.value(config) is .Some(date) { .Complete { start: date, end: date } } else { .Empty }
         // Drawn straight into the panel so its ids match the ones `on` focuses.

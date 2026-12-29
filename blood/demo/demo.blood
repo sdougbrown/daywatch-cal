@@ -1,6 +1,9 @@
 /// A trip form: two date inputs that limit each other, a two-month range calendar, and a date input
-/// near the bottom, whose calendar opens upward.
+/// near the bottom, whose calendar opens upward. Everything stacks when the window is narrow.
 namespace demo
+
+/// Space around the page when there is plenty.
+priv const WIDE_PAD: f32 = 28.0
 
 pub enum Msg {
     Depart(cal_ui.DateInputMsg)
@@ -74,9 +77,13 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
     let look = cal_ui.Look { colors: theme(s.dark) }
     let t = look.colors
     let root = v.style(ui.Style { bg: .Some(t.bg) })
+    // Narrow is when two months do not fit side by side in their card.
+    let range = range_config(s)
+    let narrow = v.width() < cal_ui.calendar_width(range, look) + 12.0 + WIDE_PAD * 2.0
+    range.stacked = narrow
     v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
         if s.depart.open || s.back.open || s.remind.open { cal_ui.dismiss_layer(mut v, "away", .Dismiss) }
-        v.col("page", ui.Box { gap: 22.0, pad: ui.Insets.all(28.0) }) { mut v =>
+        v.col("page", ui.Box { gap: 22.0, pad: ui.Insets.all(if narrow { 12.0 } else { WIDE_PAD }) }) { mut v =>
             v.row("head", ui.Box { align: .Center }) { mut v =>
                 v.text("title", "Plan a trip", v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(t.text) }))
                 v.describe_heading()
@@ -84,25 +91,16 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
                 let plain = v.style(ui.Style { font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center), radius: 7.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(t.text.with_alpha(0.08)), color: .Some(t.muted) })
                 v.button_box("dark", if s.dark { "Light" } else { "Dark" }, .Fixed { pt: 60.0 }, .Fixed { pt: 30.0 }, plain, .Dark)
             }
-            v.row("form", ui.Box { gap: 20.0 }) { mut v =>
-                let depart = depart_config(s)
-                let back = return_config(s)
-                labelled(mut v, "depart", "Depart", problem_text(s.depart, depart), t) { mut v =>
-                    v.scope("to", |move m: cal_ui.DateInputMsg| -> Msg { .Depart(move m) }) { mut v =>
-                        cal_ui.date_input(mut v, "input", "Depart", s.depart, depart, look, 220.0)
-                    }
-                }
-                labelled(mut v, "return", "Return", problem_text(s.back, back), t) { mut v =>
-                    v.scope("to", |move m: cal_ui.DateInputMsg| -> Msg { .Return(move m) }) { mut v =>
-                        cal_ui.date_input(mut v, "input", "Return", s.back, back, look, 220.0)
-                    }
-                }
+            let form = ui.Box { gap: if narrow { 6.0 } else { 20.0 } }
+            if narrow {
+                v.col("form", form) { mut v => trip_inputs(mut v, s, look) }
+            } else {
+                v.row("form", form) { mut v => trip_inputs(mut v, s, look) }
             }
             let card = v.style(ui.Style { radius: 16.0, bg: .Some(t.surface), border_w: 1.0, border: .Some(t.border) })
             v.col("card", ui.Box { style: card, w: .Hug, gap: 12.0, pad: ui.Insets.xy(6.0, 18.0) }) { mut v =>
-                let config = range_config(s)
                 v.scope("range", |move m: cal_ui.CalendarMsg| -> Msg { .Range(m) }) { mut v =>
-                    cal_ui.calendar_with(mut v, "calendar", s.range, s.selection, config, look) { mut v, day =>
+                    cal_ui.calendar_with(mut v, "calendar", s.range, s.selection, range, look) { mut v, day =>
                         cal_ui.day_face(mut v, day, look)
                         event_dots(mut v, day, events_on(day.date), look)
                     }
@@ -118,6 +116,23 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
                     cal_ui.date_input(mut v, "input", "Remind me", s.remind, remind, look, 220.0)
                 }
             }
+        }
+    }
+}
+
+/// The two inputs that limit each other.
+priv fn trip_inputs(mut v: ui.View<Msg>, s: Model, look: cal_ui.Look) {
+    let t = look.colors
+    let depart = depart_config(s)
+    let back = return_config(s)
+    labelled(mut v, "depart", "Depart", problem_text(s.depart, depart), t) { mut v =>
+        v.scope("to", |move m: cal_ui.DateInputMsg| -> Msg { .Depart(move m) }) { mut v =>
+            cal_ui.date_input(mut v, "input", "Depart", s.depart, depart, look, 220.0)
+        }
+    }
+    labelled(mut v, "return", "Return", problem_text(s.back, back), t) { mut v =>
+        v.scope("to", |move m: cal_ui.DateInputMsg| -> Msg { .Return(move m) }) { mut v =>
+            cal_ui.date_input(mut v, "input", "Return", s.back, back, look, 220.0)
         }
     }
 }

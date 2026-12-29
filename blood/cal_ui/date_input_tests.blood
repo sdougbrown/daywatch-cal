@@ -642,3 +642,38 @@ test "every month a range covers is marked" {
         assert ((month.flags & ui.SELECTED) != 0u8) == (i >= 8 && i <= 10)
     }
 }
+
+test "stacked months keep one month's width, their own headings and the same keys" {
+    let r = rig()?
+    r.app.config.months = 2
+    r.app.config.rules = cal.DateRules {}
+    r.w.invalidate()
+    r.frame()
+    let .Some(wide) = r.w.rect_of(trip_id()) else { assert false; return }
+    assert wide.w == cal_ui.calendar_width(r.app.config, light()) && wide.h == cal_ui.calendar_height(r.app.config, light())
+
+    r.app.config.stacked = true
+    r.w.invalidate()
+    r.frame()
+    let .Some(all) = r.w.rect_of(trip_id()) else { assert false; return }
+    assert all.w == cal_ui.calendar_width(r.app.config, light()) && all.h == cal_ui.calendar_height(r.app.config, light())
+    let months = trip_id().child("clip").child("months")
+    let .Some(first) = r.w.rect_of(months.index(0)) else { assert false; return }
+    let .Some(second) = r.w.rect_of(months.index(1)) else { assert false; return }
+    assert second.x == first.x && second.y >= first.y + first.h
+    assert second.x + second.w <= all.x + all.w && second.y + second.h <= all.y + all.h
+    let title = months.index(1).child("head").child("title1").child("open")
+    assert r.w.a11y.speak(title).contains("January 2027")
+
+    // Down crosses from one month into the next.
+    let .Some(last) = r.app.trip.day_id(trip_id(), d("2026-12-28")?, r.app.config) else { assert false; return }
+    r.send(.Focus { id: last })
+    r.press(.Down)
+    assert r.app.trip.month == d("2026-12-01")?
+    assert r.w.focused() == (r.app.trip.day_id(trip_id(), d("2027-01-04")?, r.app.config) ?? ui.Id.none())
+
+    // The choice of months takes the same space.
+    r.send(.Activate { id: title })
+    assert r.app.trip.view == .Months && r.app.trip.cursor == d("2027-01-04")?
+    assert r.w.rect_of(trip_id()) == .Some(all)
+}

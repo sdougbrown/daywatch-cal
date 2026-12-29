@@ -3,6 +3,7 @@
 namespace cal_ui
 
 priv const SLIDE: f32 = 14.0
+priv const HEAD_GAP: f32 = 6.0
 priv const ROWS: u64 = 6
 priv const CHOICE_COLUMNS: u64 = 3
 const CLEAR_MODS: ui.Mods = ui.Mods {}
@@ -65,8 +66,11 @@ pub struct CalendarConfig {
     /// Where `DateInput` opens its panel. `.Auto` measures the window, so set a side for an input
     /// inside something that scrolls or clips.
     pub side: PanelSide = .Auto
-    /// Months side by side. Days of neighbouring months show only when this is 1.
+    /// Months shown at once. Days of neighbouring months show only when this is 1.
     pub months: u64 = 1
+    /// Put the months one under another instead of side by side, for a narrow space. Only drawing
+    /// uses it, so it can follow the width of the window.
+    pub stacked: bool = false
     /// Control that Tab moves to from the days. `Id.none()` leaves Tab alone.
     pub after: ui.Id = ui.Id.none()
 }
@@ -220,14 +224,23 @@ fn first_year(date: std.time.Date, config: CalendarConfig) -> i64 {
     from + std.i64.div_floor(date.year.to_i64() - from, 12) * 12
 }
 
-/// Width in points of a calendar showing `months` months.
-fn calendar_width(months: u64, look: Look) -> f32 {
-    let n = months.to_f32()
+/// Width in points of a calendar. Compare it with the space there is to choose `config.stacked`.
+pub fn calendar_width(config: CalendarConfig, look: Look) -> f32 {
+    if config.stacked { return look.cell * 7.0 + SLIDE * 2.0 }
+    let n = config.months.to_f32()
     look.cell * 7.0 * n + look.month_gap * (n - 1.0) + SLIDE * 2.0
 }
 
-/// Height in points of a calendar, whatever month it shows.
-fn calendar_height(look: Look) -> f32 { head_height(look) + 6.0 + weekdays_height(look) + look.cell * ROWS.to_f32() }
+/// Height in points of a calendar, whatever months it shows.
+pub fn calendar_height(config: CalendarConfig, look: Look) -> f32 { head_height(look) + HEAD_GAP + months_height(config, look) }
+
+/// Height of everything under the first heading.
+priv fn months_height(config: CalendarConfig, look: Look) -> f32 {
+    let below: f32 = if config.stacked { config.months.to_f32() - 1.0 } else { 0.0 }
+    month_height(look) + below * (look.month_gap + head_height(look) + HEAD_GAP + month_height(look))
+}
+
+priv fn month_height(look: Look) -> f32 { weekdays_height(look) + look.cell * ROWS.to_f32() }
 
 /// Height of a row that holds one line of `pt` text and is at least `least` tall.
 fn line_height(least: f32, pt: f32) -> f32 { std.num.max(least, pt * 1.5) }
@@ -284,29 +297,31 @@ pub fn calendar_with(
 ) {
     let month_w = look.cell * 7.0
     let gap = look.month_gap
-    v.col(key, ui.Box { w: .Fixed { pt: calendar_width(config.months, look) }, gap: 6.0 }) { mut v =>
+    v.col(key, ui.Box { w: .Fixed { pt: calendar_width(config, look) }, gap: HEAD_GAP }) { mut v =>
         // From anywhere in the window, because paging leaves focus on the buttons.
         if s.view != .Days { v.key(.Escape, CLEAR_MODS, .BackToDays) }
         v.row("head", ui.Box { h: .Fixed { pt: head_height(look) }, align: .Center, gap: 4.0, pad: ui.Insets.xy(SLIDE, 0.0) }) { mut v =>
             let last_w = month_w - head_height(look) * 2.0 - 8.0
+            // What the paging buttons leave when one heading has the whole row.
+            let row_w = calendar_width(config, look) - SLIDE * 2.0 - month_w + last_w
             let words = config.words
             match s.view {
                 .Days => {
-                    for i in 0..config.months {
+                    for i in 0..(if config.stacked { 1 } else { config.months }) {
                         let first = std.time.add_months(s.month, i.to_i64())
-                        heading(mut v, i, first, (words.month)(first), words.choose_month, if i + 1 < config.months { month_w + gap - 4.0 } else { last_w }, look)
+                        heading(mut v, i, first, (words.month)(first), words.choose_month, if !config.stacked && i + 1 < config.months { month_w + gap - 4.0 } else { last_w }, look)
                     }
                     page_button(mut v, "prev", "‹", words.previous_month, -1, look)
                     page_button(mut v, "next", "›", words.next_month, 1, look)
                 }
                 .Months => {
-                    heading(mut v, 0, s.cursor, "${s.cursor.year}", words.choose_year, last_w + (month_w + gap) * (config.months - 1).to_f32(), look)
+                    heading(mut v, 0, s.cursor, "${s.cursor.year}", words.choose_year, row_w, look)
                     page_button(mut v, "prev", "‹", words.previous_year, -1, look)
                     page_button(mut v, "next", "›", words.next_year, 1, look)
                 }
                 .Years => {
                     let from = first_year(s.cursor, config)
-                    heading(mut v, 0, s.cursor, "${from} – ${from + 11}", words.back_to_days, last_w + (month_w + gap) * (config.months - 1).to_f32(), look)
+                    heading(mut v, 0, s.cursor, "${from} – ${from + 11}", words.back_to_days, row_w, look)
                     page_button(mut v, "prev", "‹", words.previous_years, -1, look)
                     page_button(mut v, "next", "›", words.next_years, 1, look)
                 }
@@ -318,19 +333,18 @@ pub fn calendar_with(
         let left = std.num.clamp(target - v.spring("month", target, motion.SWIFT), -1.0, 1.0)
         let fade = 1.0 - 0.7 * (if left < 0.0 { -left } else { left })
         let clip = v.style(ui.Style { clip_children: true })
-        v.col("clip", ui.Box { style: clip }) { mut v =>
+        v.col("clip", ui.Box { style: clip, h: .Fixed { pt: months_height(config, look) } }) { mut v =>
             if s.view != .Days {
                 choices(mut v, s, selection, config, look)
                 return
             }
             let slid = v.style(ui.Style { opacity: fade, snap_children: true })
             let pad = ui.Insets { left: SLIDE * (1.0 + left), top: 0.0, right: 0.0, bottom: 0.0 }
-            v.row("months", ui.Box { style: slid, pad, gap }) { mut v =>
-                for i in 0..config.months {
-                    v.col_ix(i, ui.Box { w: .Fixed { pt: month_w } }) { mut v =>
-                        month(mut v, std.time.add_months(s.month, i.to_i64()), selection, config, look) { mut v, day => face(mut v, day) }
-                    }
-                }
+            let months = ui.Box { style: slid, pad, gap }
+            if config.stacked {
+                v.col("months", months) { mut v => all_months(mut v, s, selection, config, look) { mut v, day => face(mut v, day) } }
+            } else {
+                v.row("months", months) { mut v => all_months(mut v, s, selection, config, look) { mut v, day => face(mut v, day) } }
             }
         }
     }
@@ -360,8 +374,8 @@ priv fn heading(mut v: ui.View<CalendarMsg>, i: u64, date: std.time.Date, title:
 /// Twelve months or years, in the space the days take.
 priv fn choices(mut v: ui.View<CalendarMsg>, s: CalendarState, selection: cal.Selection, config: CalendarConfig, look: Look) {
     let gap: f32 = 6.0
-    let cell_w = (calendar_width(config.months, look) - SLIDE * 2.0 + gap) / CHOICE_COLUMNS.to_f32() - gap
-    let cell_h = (weekdays_height(look) + look.cell * ROWS.to_f32()) / 4.0
+    let cell_w = (calendar_width(config, look) - SLIDE * 2.0 + gap) / CHOICE_COLUMNS.to_f32() - gap
+    let cell_h = month_height(look) / 4.0
     let years = s.view is .Years
     v.col("choices", ui.Box { pad: ui.Insets.xy(SLIDE, 0.0) }) { mut v =>
         for row in 0..4u64 {
@@ -445,6 +459,26 @@ priv fn page_button(mut v: ui.View<CalendarMsg>, key: str, glyph: str, name: str
     }, t))
     v.button_box(key, glyph, .Fixed { pt: head_height(look) }, .Fixed { pt: head_height(look) }, st, .Page(by))
     v.describe_label(name)
+}
+
+/// Every month's days. Stacked months after the first carry their own headings.
+priv fn all_months(
+    mut v: ui.View<CalendarMsg>, s: CalendarState, selection: cal.Selection, config: CalendarConfig, look: Look,
+    face: |mut ui.View<CalendarMsg>, Day| -> str,
+) {
+    let month_w = look.cell * 7.0
+    for i in 0..config.months {
+        let first = std.time.add_months(s.month, i.to_i64())
+        v.col_ix(i, ui.Box { w: .Fixed { pt: month_w } }) { mut v =>
+            if config.stacked && i > 0 {
+                v.row("head", ui.Box { h: .Fixed { pt: head_height(look) + HEAD_GAP } }) { mut v =>
+                    heading(mut v, i, first, (config.words.month)(first), config.words.choose_month, month_w, look)
+                    v.on_key(.Tab, CLEAR_MODS, .EnterDays)
+                }
+            }
+            month(mut v, first, selection, config, look) { mut v, day => face(mut v, day) }
+        }
+    }
 }
 
 priv fn month(

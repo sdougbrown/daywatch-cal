@@ -1,5 +1,14 @@
 # @daywatch/cal-react
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [59ee2e5]
+- Updated dependencies [b4d77f1]
+  - @daywatch/cal@0.6.0
+  - @daywatch/cal-models@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes

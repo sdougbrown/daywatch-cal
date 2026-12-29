@@ -2032,6 +2032,162 @@ describe('handleToolCall', () => {
     );
   });
 
+  it('carries overnight and multi-day duration continuations (busy and transparent) into day_detail', async () => {
+    const session = new CalendarSession('UTC');
+    session.loadCalendar(
+      'ops',
+      [
+        {
+          id: 'late-busy',
+          label: 'Late shift',
+          dates: ['2026-12-28'],
+          startTime: '23:00',
+          duration: 120,
+        },
+        {
+          id: 'late-fyi',
+          label: 'On-call FYI',
+          dates: ['2026-12-28'],
+          startTime: '23:30',
+          duration: 120,
+          transparency: 'transparent',
+        },
+        {
+          id: 'hackathon',
+          label: 'Hackathon',
+          dates: ['2026-12-27'],
+          startTime: '09:00',
+          duration: 4320,
+        },
+        {
+          id: 'standup',
+          label: 'Morning standup',
+          dates: ['2026-12-29'],
+          startTime: '09:00',
+          endTime: '09:30',
+        },
+        {
+          id: 'holiday',
+          label: 'Company holiday',
+          fromDate: '2026-12-28',
+          toDate: '2026-12-30',
+          transparency: 'transparent',
+          displayType: 'span',
+        },
+      ],
+      'ranges',
+    );
+
+    const result = await handleToolCall(session, 'day_detail', {
+      date: '2026-12-29',
+    });
+
+    expect(
+      parseJsonContent<{
+        timeSlots: TimeSlot[];
+        allDayRanges: DayRangeInfo[];
+        total: number;
+        total_time_slots: number;
+      }>(result),
+    ).toEqual({
+      timeSlots: [
+        {
+          startTime: '00:00',
+          endTime: '01:00',
+          duration: 60,
+          rangeId: 'late-busy',
+          label: 'Late shift',
+        },
+        {
+          startTime: '00:00',
+          endTime: '01:30',
+          duration: 90,
+          rangeId: 'late-fyi',
+          label: 'On-call FYI',
+        },
+        {
+          startTime: '00:00',
+          endTime: '24:00',
+          duration: 1440,
+          rangeId: 'hackathon',
+          label: 'Hackathon',
+        },
+        {
+          startTime: '09:00',
+          endTime: '09:30',
+          duration: 30,
+          rangeId: 'standup',
+          label: 'Morning standup',
+        },
+      ],
+      allDayRanges: [
+        {
+          rangeId: 'holiday',
+          label: 'Company holiday',
+          isStart: false,
+          isEnd: false,
+          isContinuation: true,
+          displayType: 'span',
+        },
+      ],
+      total: 4,
+      total_time_slots: 4,
+    });
+  });
+
+  it('does not duplicate continuous spans or misclassify DST-gapped timed ranges in day_detail', async () => {
+    const session = new CalendarSession('America/New_York');
+    session.loadCalendar(
+      'ops',
+      [
+        {
+          id: 'on-call',
+          label: 'On-call',
+          fromDate: '2026-03-07',
+          toDate: '2026-03-09',
+          startTime: '09:00',
+          endTime: '10:00',
+          duration: 2940,
+        },
+        {
+          id: 'dst-gap',
+          label: 'Skipped job',
+          dates: ['2026-03-08'],
+          startTime: '02:30',
+          duration: 60,
+          timezone: 'America/New_York',
+        },
+      ],
+      'ranges',
+    );
+
+    const result = await handleToolCall(session, 'day_detail', {
+      date: '2026-03-08',
+    });
+
+    expect(
+      parseJsonContent<{
+        timeSlots: TimeSlot[];
+        allDayRanges: DayRangeInfo[];
+        total: number;
+        total_time_slots: number;
+      }>(result),
+    ).toEqual({
+      timeSlots: [
+        {
+          startTime: '00:00',
+          endTime: '24:00',
+          duration: 1440,
+          rangeId: 'on-call',
+          label: 'On-call',
+        },
+      ],
+      allDayRanges: [],
+      total: 1,
+      total_time_slots: 1,
+    });
+  });
+
   it('expands a stored range into matching occurrences', async () => {
     const session = createLoadedSession();
 

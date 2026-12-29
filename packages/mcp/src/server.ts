@@ -6,9 +6,8 @@ import {
   isFreeRange,
   scoreSchedule,
   type DateRange,
-  type DayRangeInfo,
-  type TimeSlot,
 } from '@daywatch/cal';
+import { buildDayDetailModel } from '@daywatch/cal-models';
 import { detectDataWindow, generateICS, parseICS } from '@daywatch/ical';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
@@ -1269,45 +1268,6 @@ function shiftDay(dateStr: string, delta: number): string {
   ].join('-');
 }
 
-function buildDayDetail(
-  evaluator: RangeEvaluator,
-  ranges: DateRange[],
-  date: string,
-): { timeSlots: TimeSlot[]; allDayRanges: DayRangeInfo[] } {
-  const timeSlots: TimeSlot[] = [];
-  const allDayRanges: DayRangeInfo[] = [];
-
-  for (const range of ranges) {
-    if (!evaluator.isDateInRange(date, range)) {
-      continue;
-    }
-
-    const slots = evaluator.getTimeSlots(date, range);
-    if (slots.length > 0) {
-      timeSlots.push(...slots);
-      continue;
-    }
-
-    const previousDate = shiftDay(date, -1);
-    const nextDate = shiftDay(date, 1);
-    const previousInRange = evaluator.isDateInRange(previousDate, range);
-    const nextInRange = evaluator.isDateInRange(nextDate, range);
-
-    allDayRanges.push({
-      rangeId: range.id,
-      label: range.label,
-      isStart: !previousInRange,
-      isEnd: !nextInRange,
-      isContinuation: previousInRange && nextInRange,
-      ...(range.displayType !== undefined ? { displayType: range.displayType } : {}),
-    });
-  }
-
-  timeSlots.sort((left, right) => left.startTime.localeCompare(right.startTime));
-
-  return { timeSlots, allDayRanges };
-}
-
 function buildSharedEvents(
   session: CalendarSession,
   calendarIds: string[],
@@ -2258,7 +2218,7 @@ export async function handleToolCall(
         const date = requireString(args, 'date');
         const ranges = getRanges(session, args);
         const limit = optionalLimit(args);
-        const detail = buildDayDetail(session.evaluator, ranges, date);
+        const detail = buildDayDetailModel(date, ranges, session.evaluator);
         const truncatedTimeSlots = truncateArray(detail.timeSlots, 'timeSlots', limit);
 
         return jsonResult({

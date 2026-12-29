@@ -16,6 +16,7 @@ import {
   clockTimeField,
   defineAction,
   enumField,
+  filterBlockingRangeIssues,
   ianaTimezoneField,
   intField,
   isOrderedDatePair,
@@ -178,11 +179,7 @@ export const PROPOSED_CHANGE_KEY_SUMMARY = {
 
 function validateStrictRange(raw: unknown, errorPrefix: string): void {
   const result = validateRangeCreate(raw, { mode: 'strict' });
-  // Core and MCP support overnight and multi-day durations; cal-rules flags
-  // startTime + duration > 24:00 as a foul specifically for consumers to opt in.
-  const blockingIssues = result.issues.filter(
-    (issue) => !(issue.field === 'duration' && issue.code === 'foul'),
-  );
+  const blockingIssues = filterBlockingRangeIssues(result.issues);
   if (blockingIssues.length > 0) {
     const details = blockingIssues
       .map((issue) => `${issue.field === '$' ? '' : `${issue.field}: `}${issue.message}`)

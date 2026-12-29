@@ -7,6 +7,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it } from 'vitest';
 
 import { PROPOSED_CHANGE_KEY_SUMMARY, PROPOSED_CHANGE_SCHEMA } from '../src/changes.js';
+import { parseDateArgument } from '../src/inventory.js';
 import { MCP_TOOL_ACTIONS, TOOLS, handleToolCall } from '../src/server.js';
 import { CalendarSession } from '../src/state.js';
 
@@ -655,5 +656,61 @@ describe('MCP action schemas and Umpire dispatch', () => {
       time_slots: [{ start_time: '11:00' }],
     });
     expect(session.timezone).toBe('UTC');
+  });
+
+  it('allows cross-midnight durations consistently across load(ranges) and changes(add) and rejects non-ISO dates', async () => {
+    const session = new CalendarSession('UTC');
+
+    const loaded = await handleToolCall(session, 'calendar', {
+      action: 'load',
+      id: 'ops',
+      source: 'ranges',
+      data: JSON.stringify([
+        {
+          id: 'night-1',
+          label: 'Night Shift 1',
+          dates: ['2026-04-01'],
+          startTime: '22:00',
+          duration: 240,
+        },
+      ]),
+    });
+    expect(loaded.isError).toBeUndefined();
+
+    const added = await handleToolCall(session, 'changes', {
+      action: 'apply',
+      changes: [
+        {
+          action: 'add',
+          calendar_id: 'ops',
+          new_range: {
+            id: 'night-2',
+            label: 'Night Shift 2',
+            dates: ['2026-04-02'],
+            startTime: '23:00',
+            duration: 180,
+          },
+          reason: 'Add second overnight shift',
+        },
+      ],
+    });
+    expect(added.isError).toBeUndefined();
+
+    const nextDay = await handleToolCall(session, 'inspect', {
+      action: 'day',
+      date: '2026-04-02',
+    });
+    expect(nextDay.isError).toBeUndefined();
+    const detail = parseJson<{
+      time_slots: Array<{ range_id: string; start_time: string; end_time: string | null }>;
+    }>(nextDay);
+    expect(detail.time_slots).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ range_id: 'night-1', start_time: '00:00', end_time: '02:00' }),
+        expect.objectContaining({ range_id: 'night-2', start_time: '23:00', end_time: '02:00' }),
+      ]),
+    );
+
+    expect(() => parseDateArgument('2026-4-1')).toThrow('Invalid ISO date');
   });
 });

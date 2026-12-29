@@ -1,13 +1,14 @@
 import { readFileSync, statSync } from 'node:fs';
-import type { DateRange } from '@daywatch/cal';
+import { formatDate, type DateRange } from '@daywatch/cal';
 import { validateRanges } from '@daywatch/cal-rules';
 import { detectDataWindow, parseICS } from '@daywatch/ical';
 
 import { gcalEventsToDateRanges } from './adapters/gcal.js';
 import { msftEventsToDateRanges } from './adapters/msft.js';
 import type { GCalEvent, MsftGraphEvent } from './adapters/types.js';
+import { filterBlockingRangeIssues } from './dispatch.js';
 import { ensureIcsBody, fetchFeedText, MAX_FEED_BYTES, parseFeedUrl } from './feed.js';
-import { collectUniqueLabels, formatDateValue, parseDateArgument } from './inventory.js';
+import { collectUniqueLabels, parseDateArgument } from './inventory.js';
 import type { CalendarSession, CalendarSource } from './state.js';
 
 export interface LoadCalendarInput {
@@ -46,8 +47,8 @@ function getDefaultParseWindow(): { from: Date; to: Date } {
 
 function formatWindow(window: { from: Date; to: Date }): { from: string; to: string } {
   return {
-    from: formatDateValue(window.from),
-    to: formatDateValue(window.to),
+    from: formatDate(window.from),
+    to: formatDate(window.to),
   };
 }
 
@@ -120,14 +121,10 @@ function parseValidatedRanges(data: string): DateRange[] {
   }
 
   const results = validateRanges(parsed, { mode: 'strict' });
-  // Core and MCP support overnight and multi-day durations; cal-rules flags
-  // startTime + duration > 24:00 as a foul specifically for consumers to opt in.
   const failures = results
     .map((result) => ({
       index: result.index,
-      issues: result.issues.filter(
-        (issue) => !(issue.field === 'duration' && issue.code === 'foul'),
-      ),
+      issues: filterBlockingRangeIssues(result.issues),
     }))
     .filter((entry) => entry.issues.length > 0);
   if (failures.length > 0) {

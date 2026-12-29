@@ -10,6 +10,7 @@ import {
 } from '@umpire/core';
 import { checkCreate, type WriteIssueKind } from '@umpire/write';
 import { formatDate, parseDate } from '@daywatch/cal';
+import type { RangeValidationIssue } from '@daywatch/cal-rules';
 
 export interface ActionFieldDef extends FieldDef {
   readonly validator?: ValidationEntry;
@@ -193,6 +194,17 @@ export function createActionDispatcher<TSession, TResult>(
 }
 
 // === Shared field validators and date/time predicates ===
+
+/**
+ * Core and MCP support overnight and multi-day durations; `@daywatch/cal-rules`
+ * flags `startTime + duration > 24:00` as a `duration` foul specifically so
+ * consumers that support cross-midnight spans can opt in.
+ */
+export function filterBlockingRangeIssues(
+  issues: readonly RangeValidationIssue[],
+): RangeValidationIssue[] {
+  return issues.filter((issue) => !(issue.field === 'duration' && issue.code === 'foul'));
+}
 
 export const ISO_DATE_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
 export const CLOCK_TIME_PATTERN = '^([01]\\d|2[0-3]):[0-5]\\d$';

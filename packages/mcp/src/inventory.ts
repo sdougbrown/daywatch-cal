@@ -1,11 +1,14 @@
 import {
+  formatDate,
   getActiveWeekInterval,
   isFreeRange,
+  parseDate,
   type DateRange,
   type RangeEvaluator,
 } from '@daywatch/cal';
 import { buildDayDetailModel } from '@daywatch/cal-models';
 
+import { isValidIsoDate } from './dispatch.js';
 import type { CalendarSession } from './state.js';
 
 export interface AttendeeInfo {
@@ -84,22 +87,17 @@ export const MAX_COUNT_WINDOW_DAYS = 731;
 export const MAX_LABEL_MATCH_LENGTH = 256;
 
 export function parseDateArgument(value: string): Date {
-  const [year, month, day] = value.split('-').map(Number);
-  return new Date(year, month - 1, day);
-}
-
-export function formatDateValue(date: Date): string {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-');
+  if (!isValidIsoDate(value)) {
+    throw new Error(`Invalid ISO date "${value}". Expected YYYY-MM-DD.`);
+  }
+  const { year, month, day } = parseDate(value);
+  return new Date(year, month, day);
 }
 
 export function shiftDay(dateStr: string, delta: number): string {
-  const [year, month, day] = dateStr.split('-').map(Number);
-  const next = new Date(year, month - 1, day + delta);
-  return formatDateValue(next);
+  const next = parseDateArgument(dateStr);
+  next.setDate(next.getDate() + delta);
+  return formatDate(next);
 }
 
 export function dayDiff(fromStr: string, toStr: string): number {

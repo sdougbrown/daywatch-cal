@@ -81,7 +81,8 @@ describe('CalendarSession', () => {
     expect(session.getCalendarSummary()).toEqual([
       {
         id: 'work',
-        rangeCount: 34,
+        source: 'ranges',
+        range_count: 34,
         labels: [
           'Planning',
           'Focus',
@@ -91,6 +92,27 @@ describe('CalendarSession', () => {
         effective_window: null,
       },
     ]);
+  });
+
+  it('removes calendars, clears session, validates calendar ids, and scopes timezone overrides', () => {
+    const session = new CalendarSession('UTC');
+    session.loadCalendar('work', [makeRange('meeting', 'Meeting')], 'ranges');
+    session.loadCalendar('personal', [makeRange('gym', 'Gym')], 'ics');
+
+    expect(session.requireCalendars(['work'])).toEqual(['work']);
+    expect(() => session.requireCalendars(['missing'])).toThrow('Unknown calendar id: missing');
+
+    const scoped = session.getEvaluator('America/New_York');
+    expect(scoped.timezone).toBe('America/New_York');
+    expect(session.timezone).toBe('UTC');
+
+    session.setTimezone('America/Chicago');
+    expect(session.timezone).toBe('America/Chicago');
+
+    expect(session.removeCalendar('work')).toBe(true);
+    expect(session.removeCalendar('work')).toBe(false);
+    expect(session.clear()).toBe(1);
+    expect(session.calendars.size).toBe(0);
   });
 
   it('stores the effective parse window when provided', () => {

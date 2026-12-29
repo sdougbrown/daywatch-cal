@@ -66,7 +66,7 @@ pub struct CalendarConfig {
     /// Where `DateInput` opens its panel. `.Auto` measures the window, so set a side for an input
     /// inside something that scrolls or clips.
     pub side: PanelSide = .Auto
-    /// Months shown at once. Days of neighbouring months show only when this is 1.
+    /// Months shown at once, at least 1. Days of neighbouring months show only when this is 1.
     pub months: u64 = 1
     /// Put the months one under another instead of side by side, for a narrow space. Only drawing
     /// uses it, so it can follow the width of the window.
@@ -473,7 +473,6 @@ priv fn all_months(
             if config.stacked && i > 0 {
                 v.row("head", ui.Box { h: .Fixed { pt: head_height(look) + HEAD_GAP } }) { mut v =>
                     heading(mut v, i, first, (config.words.month)(first), config.words.choose_month, month_w, look)
-                    v.on_key(.Tab, CLEAR_MODS, .EnterDays)
                 }
             }
             month(mut v, first, selection, config, look) { mut v, day => face(mut v, day) }

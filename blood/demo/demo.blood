@@ -226,6 +226,6 @@ pub fn main() -> u8 {
     provide { std.sys.Clock.Live, ui.WindowHost } {
         let now = std.time.Timestamp { ns: std.time.wall_ns() }
         let today = try { std.time.local(now)?.date } catch { std.sys.IoError { .. } => std.time.utc(now).date }
-        ui.run("Date input", 620.0, 680.0, Model.new(today), draw, on)
+        ui.run("Date input", 640.0, 680.0, Model.new(today), draw, on)
     }
 }

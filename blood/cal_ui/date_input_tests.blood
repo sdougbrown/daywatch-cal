@@ -650,18 +650,20 @@ test "stacked months keep one month's width, their own headings and the same key
     r.w.invalidate()
     r.frame()
     let .Some(wide) = r.w.rect_of(trip_id()) else { assert false; return }
-    assert wide.w == cal_ui.calendar_width(r.app.config, light()) && wide.h == cal_ui.calendar_height(r.app.config, light())
+    assert wide.w == 556.0 && wide.h == 274.0
+    assert cal_ui.calendar_width(r.app.config, light()) == wide.w && cal_ui.calendar_height(r.app.config, light()) == wide.h
 
     r.app.config.stacked = true
     r.w.invalidate()
     r.frame()
     let .Some(all) = r.w.rect_of(trip_id()) else { assert false; return }
-    assert all.w == cal_ui.calendar_width(r.app.config, light()) && all.h == cal_ui.calendar_height(r.app.config, light())
+    assert all.w == 280.0 && all.h == 572.0
+    assert cal_ui.calendar_width(r.app.config, light()) == all.w && cal_ui.calendar_height(r.app.config, light()) == all.h
     let months = trip_id().child("clip").child("months")
     let .Some(first) = r.w.rect_of(months.index(0)) else { assert false; return }
     let .Some(second) = r.w.rect_of(months.index(1)) else { assert false; return }
     assert second.x == first.x && second.y >= first.y + first.h
-    assert second.x + second.w <= all.x + all.w && second.y + second.h <= all.y + all.h
+    assert second.x + second.w <= all.x + all.w && second.y + second.h == all.y + all.h
     let title = months.index(1).child("head").child("title1").child("open")
     assert r.w.a11y.speak(title).contains("January 2027")
 
@@ -676,4 +678,25 @@ test "stacked months keep one month's width, their own headings and the same key
     r.send(.Activate { id: title })
     assert r.app.trip.view == .Months && r.app.trip.cursor == d("2027-01-04")?
     assert r.w.rect_of(trip_id()) == .Some(all)
+}
+
+test "a date input's panel holds stacked months, and is placed by their full height" {
+    let config = cal_ui.CalendarConfig { today: d("2026-12-28")?, months: 2, stacked: true }
+    let app = Placed { input: cal_ui.DateInput.new(.None, config), config, above: 400.0 }
+    // Room below for one month but not for two.
+    let w = ui.Scene.open<cal_ui.DateInputMsg>(512, 400.0, 800.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, draw_placed)
+    let due = ui.key("root").child("due")
+    for ev in [ui.Input.Focus { id: due.child("field").child("entry").child("text") }, ui.Input.Key { key: .Down }] {
+        w.input_with(mut app, ev, draw_placed, on_placed)
+        let _ = w.step_with(app, mut sh, ui.OutlineText {}, draw_placed)
+    }
+    let .Some(field) = w.rect_of(due.child("field")) else { assert false; return }
+    let .Some(panel) = w.rect_of(due.child("float").child("panel")) else { assert false; return }
+    let .Some(foot) = w.rect_of(due.child("float").child("panel").child("foot")) else { assert false; return }
+    assert panel.w == 280.0 && panel.h == 632.0
+    assert foot.y + foot.h + 12.0 == panel.y + panel.h
+    assert panel.y + panel.h == field.y - 6.0
 }

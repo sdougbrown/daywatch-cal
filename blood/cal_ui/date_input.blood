@@ -119,7 +119,6 @@ pub fn DateInput.on<Msg>(mut s: DateInput, move msg: DateInputMsg, config: Calen
             s.settled = false
             if s.value(config) is .Some(date) {
                 s.calendar.show(date, config.months)
-                s.calendar.view = .Days
             }
         }
         .Settle => s.settled = true

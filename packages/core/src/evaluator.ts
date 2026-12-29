@@ -290,26 +290,32 @@ export class RangeEvaluator {
 
   /**
    * Expand all timed slots for a specific day across multiple ranges and
-   * precompute minute offsets for downstream conflict/free-slot scoring.
-   * Free ('transparent') ranges are skipped — they never occupy time. Legacy
+   * precompute minute offsets for downstream conflict/free-slot scoring and
+   * day-detail views.
+   * Free ('transparent') ranges are skipped by default — they never occupy
+   * time. Pass `{ includeFree: true }` to include free ranges as well. Legacy
    * `metadata.transparent` is honored as a free signal only when `transparency`
-   * is undeclared (back-compat). Busy all-day ranges (no time fields) occupy
-   * the full day (00:00–24:00) and are emitted with allDay: true and a
-   * 00:00–24:00 slot. Each entry carries the index of the source range in
-   * the input array, so callers can resolve per-range state without
-   * re-keying by id.
+   * is undeclared (back-compat). All-day ranges (no time fields) are emitted
+   * with allDay: true and a 00:00–24:00 slot. Each entry carries the index of
+   * the source range in the input array, so callers can resolve per-range state
+   * without re-keying by id.
    *
    * An event that began on an earlier day and still runs on `date` is emitted
    * from 00:00 to its end, or to 24:00 when it runs on. An event that begins on
    * `date` keeps its full length, so its endMinutes can pass 1440.
    */
-  getTimedEntriesForDay(ranges: DateRange[], date: string): TimedEntry[] {
+  getTimedEntriesForDay(
+    ranges: DateRange[],
+    date: string,
+    options?: { includeFree?: boolean },
+  ): TimedEntry[] {
+    const includeFree = options?.includeFree ?? false;
     const entries: TimedEntry[] = [];
 
     for (let index = 0; index < ranges.length; index++) {
       const range = ranges[index];
-      // Free — never occupies time.
-      if (isFreeRange(range)) {
+      // Free — never occupies time unless explicitly requested.
+      if (!includeFree && isFreeRange(range)) {
         continue;
       }
 

@@ -18,14 +18,15 @@ pub enum CalendarMsg {
     Move { date: std.time.Date, step: i64 }
     /// Go on or back this many months, or years or sets of years when those are showing.
     Page(i64)
-    /// Page from the keyboard, so focus follows to the new month.
+    /// Page from the keyboard, so focus follows the cursor.
     PageKey(i64)
     /// Tab reached the days: land on the cursor, not the first day.
     EnterDays
     /// Tab or Shift+Tab left the days.
     LeaveDays { back: bool }
-    /// The heading was pressed: from days to months, to years, and back to days.
-    Zoom
+    /// The heading over the month that holds this date was pressed: from days to months, to years,
+    /// and back to days.
+    Zoom(std.time.Date)
     /// A month or year was chosen, given its first day.
     Jump(std.time.Date)
     /// An arrow key moved this many months or years in a choice of them.
@@ -120,7 +121,10 @@ pub fn CalendarState.on<Msg>(mut s: CalendarState, msg: CalendarMsg, config: Cal
             s.focus_cursor(id, config, mut cmds)
         }
         .EnterDays => s.focus_cursor(id, config, mut cmds)
-        .Zoom => {
+        .Zoom(month) => {
+            // With several months showing, the choice is about the one whose heading was pressed.
+            let away = month_number(month) - month_number(s.cursor)
+            if away != 0 && config.rules.in_month(std.time.add_months(s.cursor, away)) is .Some(date) { s.cursor = date }
             s.view = match s.view { .Days => .Months, .Months => .Years, .Years => .Days }
             s.focus_cursor(id, config, mut cmds)
         }
@@ -170,14 +174,30 @@ priv fn CalendarState.page(mut s: CalendarState, n: i64, config: CalendarConfig)
     s.show(landed, config.months)
 }
 
-/// Moves keyboard focus to the cursor's day, or to `config.after` when that day cannot take it.
+/// Whether the cursor's day, month or year can be picked.
+priv fn CalendarState.can_focus(s: CalendarState, config: CalendarConfig) -> bool {
+    match s.view {
+        .Days => config.rules.allows(s.cursor)
+        .Months => config.rules.allows_any(cal.month_start(s.cursor), last_of(cal.month_start(s.cursor), 1))
+        .Years => {
+            let first = std.time.Date { year: s.cursor.year, month: std.time.Month(1), day: std.time.Day(1) }
+            config.rules.allows_any(first, last_of(first, 12))
+        }
+    }
+}
+
+/// Last day of the `months` months that start on `first`.
+priv fn last_of(first: std.time.Date, months: i64) -> std.time.Date { std.time.add_days(std.time.add_months(first, months), -1) }
+
+/// Moves keyboard focus to the cursor's day, month or year, whichever is showing, or to
+/// `config.after` when that cannot be picked.
 pub fn CalendarState.focus_cursor<Msg>(s: CalendarState, id: ui.Id, config: CalendarConfig, mut cmds: ui.Cmds<Msg>) {
     let target: Option<ui.Id> = match s.view {
         .Days => s.day_id(id, s.cursor, config)
         .Months => .Some(choice_id(id, s.cursor.month.to_u64() - 1))
         .Years => .Some(choice_id(id, (s.cursor.year.to_i64() - first_year(s.cursor, config)).to_u64()))
     }
-    if config.rules.allows(s.cursor) && target is .Some(at) {
+    if s.can_focus(config) && target is .Some(at) {
         cmds.focus(at)
     } else if !config.after.is_none() {
         cmds.focus(config.after)
@@ -259,6 +279,8 @@ pub fn calendar_with(
     let month_w = look.cell * 7.0
     let gap = look.month_gap
     v.col(key, ui.Box { w: .Fixed { pt: calendar_width(config.months, look) }, gap: 6.0 }) { mut v =>
+        // From anywhere in the window, because paging leaves focus on the buttons.
+        if s.view != .Days { v.key(.Escape, CLEAR_MODS, .BackToDays) }
         v.row("head", ui.Box { h: .Fixed { pt: head_height(look) }, align: .Center, gap: 4.0, pad: ui.Insets.xy(SLIDE, 0.0) }) { mut v =>
             let last_w = month_w - head_height(look) * 2.0 - 8.0
             let words = config.words
@@ -266,24 +288,24 @@ pub fn calendar_with(
                 .Days => {
                     for i in 0..config.months {
                         let first = std.time.add_months(s.month, i.to_i64())
-                        heading(mut v, i, (words.month)(first), if i + 1 < config.months { month_w + gap - 4.0 } else { last_w }, config, look)
+                        heading(mut v, i, first, (words.month)(first), words.choose_month, if i + 1 < config.months { month_w + gap - 4.0 } else { last_w }, look)
                     }
                     page_button(mut v, "prev", "‹", words.previous_month, -1, look)
                     page_button(mut v, "next", "›", words.next_month, 1, look)
                 }
                 .Months => {
-                    heading(mut v, 0, "${s.cursor.year}", last_w + (month_w + gap) * (config.months - 1).to_f32(), config, look)
+                    heading(mut v, 0, s.cursor, "${s.cursor.year}", words.choose_year, last_w + (month_w + gap) * (config.months - 1).to_f32(), look)
                     page_button(mut v, "prev", "‹", words.previous_year, -1, look)
                     page_button(mut v, "next", "›", words.next_year, 1, look)
                 }
                 .Years => {
                     let from = first_year(s.cursor, config)
-                    heading(mut v, 0, "${from} – ${from + 11}", last_w + (month_w + gap) * (config.months - 1).to_f32(), config, look)
+                    heading(mut v, 0, s.cursor, "${from} – ${from + 11}", words.back_to_days, last_w + (month_w + gap) * (config.months - 1).to_f32(), look)
                     page_button(mut v, "prev", "‹", words.previous_years, -1, look)
                     page_button(mut v, "next", "›", words.next_years, 1, look)
                 }
             }
-            if config.rules.allows(s.cursor) { v.on_key(.Tab, CLEAR_MODS, .EnterDays) }
+            if s.can_focus(config) { v.on_key(.Tab, CLEAR_MODS, .EnterDays) }
         }
         // The spring lands on the month number, so what is left of it is how far the grid still has to slide.
         let target = month_number(s.month).to_f32()
@@ -308,8 +330,9 @@ pub fn calendar_with(
     }
 }
 
-/// The title over month `i`, or over the choices, as a button in a space `width` wide.
-priv fn heading(mut v: ui.View<CalendarMsg>, i: u64, title: str, width: f32, config: CalendarConfig, look: Look) {
+/// The title over month `i`, or over the choices, as a button in a space `width` wide. `does` says
+/// what pressing it leads to.
+priv fn heading(mut v: ui.View<CalendarMsg>, i: u64, date: std.time.Date, title: str, does: str, width: f32, look: Look) {
     let font = ui.Font.aligned(look.text_pt + 1.0, look.face_strong, .Center)
     let shown = "${title} ▾"
     let hug = std.num.min(v.measure_text(shown, font) + 12.0, width)
@@ -322,8 +345,9 @@ priv fn heading(mut v: ui.View<CalendarMsg>, i: u64, title: str, width: f32, con
             color: .Some(look.colors.text)
             focus_for: v.scope_id().child("open")
         }, look.colors))
-        v.button_box("open", shown, .Fixed { pt: hug }, .Fixed { pt: head_height(look) }, st, .Zoom)
-        v.describe_label("${title}, ${config.words.choose_month}")
+        v.button_box("open", shown, .Fixed { pt: hug }, .Fixed { pt: head_height(look) }, st, .Zoom(date))
+        v.describe_label("${title}, ${does}")
+        if i == 0 { v.describe_live_polite() }
     }
 }
 
@@ -355,8 +379,8 @@ priv fn choice(
     config: CalendarConfig, look: Look, width: f32, height: f32,
 ) {
     let t = look.colors
-    let last = std.time.add_days(std.time.add_months(first, if years { 12 } else { 1 }), -1)
-    let selected = if selection.span() is .Some(span) { is_within(span.0, first, last) || is_within(span.1, first, last) } else { false }
+    let last = last_of(first, if years { 12 } else { 1 })
+    let selected = if selection.span() is .Some(span) { span.0 <= last && span.1 >= first } else { false }
     let allowed = config.rules.allows_any(first, last)
     let key = "choice${i}"
     let base = ui.Style {
@@ -398,7 +422,6 @@ priv fn choice_input(e: ui.InputEvent, config: CalendarConfig) -> ui.Reply<Calen
         .Down => .Send(.Step(CHOICE_COLUMNS.to_i64()))
         .PageUp => .Send(.PageKey(-1))
         .PageDown => .Send(.PageKey(1))
-        .Escape => .Send(.BackToDays)
         .Tab => if config.after.is_none() { .Pass } else { .Send(.LeaveDays { back: false }) }
         _ => .Pass
     }

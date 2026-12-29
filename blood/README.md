@@ -37,7 +37,7 @@ The web build needs `wasm-ld`, and finds the one in a Rust toolchain if there is
 | Down, in the field | Opens the calendar on the current date |
 | Arrows | Move by a day or a week, passing over dates that cannot be picked |
 | Home, End | First or last day of the week |
-| Page Up, Page Down | Previous or next month; with Shift, year |
+| Page Up, Page Down | Previous or next month; with Shift, year. Among months, a year; among years, twelve |
 | Enter, Space | Pick. On the title, choose a month, then a year |
 | Escape | Close. In the choice of months or years, back to the days |
 | Tab, Shift+Tab | Leave the days. In the browser Tab still visits every day. |

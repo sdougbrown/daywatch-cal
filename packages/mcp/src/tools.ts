@@ -9,12 +9,7 @@ import {
 import { generateICS } from '@daywatch/ical';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 
-import {
-  applyChangesToCalendars,
-  getDefaultSuggestionWindow,
-  parseProposedChanges,
-  summarizeCalendars,
-} from './changes.js';
+import { applyChangesToCalendars, parseProposedChanges, summarizeCalendars } from './changes.js';
 import {
   booleanField,
   clockTimeField,
@@ -258,6 +253,16 @@ const CALENDAR_ACTIONS: Record<string, ActionSpec> = {
       fairWhen('window_to', (to, values) => isOrderedDatePair(values.window_from, to), {
         reason: '"window_to" must be on or after "window_from".',
       }),
+      fairWhen(
+        'window_from',
+        (_from, values) => values.source === undefined || values.source === 'ics',
+        { reason: '"window_from" and "window_to" are only valid for "ics" sources.' },
+      ),
+      fairWhen(
+        'window_to',
+        (_to, values) => values.source === undefined || values.source === 'ics',
+        { reason: '"window_from" and "window_to" are only valid for "ics" sources.' },
+      ),
       fairWhen('source', (source, values) => values.url === undefined || source === 'ics', {
         reason: '"url" feeds only support source "ics".',
       }),
@@ -701,29 +706,23 @@ const CHANGES_ACTIONS: Record<string, ActionSpec> = {
     ],
     handler(session, args) {
       const proposed = parseProposedChanges(args.changes);
-      const defaultWindow =
+      const preview = applyChangesToCalendars(session.calendars, proposed);
+      const window =
         args.from !== undefined && args.to !== undefined
           ? { from: args.from as string, to: args.to as string }
-          : getDefaultSuggestionWindow(session.calendars, proposed);
+          : preview.affectedWindow;
+      if (!window) {
+        return errorResult(
+          'Could not infer a scoring window from the proposed changes. Provide "from" and "to".',
+        );
+      }
       const { evaluator, timezone } = session.getEvaluator(args.timezone as string | undefined);
 
-      const preview = applyChangesToCalendars(session.calendars, proposed);
-
       return jsonResult({
-        before: summarizeCalendars(
-          evaluator,
-          session.calendars,
-          defaultWindow.from,
-          defaultWindow.to,
-        ),
-        after: summarizeCalendars(
-          evaluator,
-          preview.calendars,
-          defaultWindow.from,
-          defaultWindow.to,
-        ),
+        before: summarizeCalendars(evaluator, session.calendars, window.from, window.to),
+        after: summarizeCalendars(evaluator, preview.calendars, window.from, window.to),
         changes_applied: preview.changesApplied,
-        search_window: defaultWindow,
+        search_window: window,
         timezone,
       });
     },
@@ -762,7 +761,7 @@ export const TOOL_ENTRIES: readonly McpToolEntry[] = [
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
-        idempotentHint: true,
+        idempotentHint: false,
         openWorldHint: true,
       },
       inputSchema: {
@@ -827,6 +826,7 @@ export const TOOL_ENTRIES: readonly McpToolEntry[] = [
           calendars: {
             type: 'array',
             items: { type: 'string' },
+            minItems: 1,
             description: '(export_ics) Optional calendar ids to export; defaults to all loaded.',
           },
           calendar_name: {
@@ -863,6 +863,7 @@ export const TOOL_ENTRIES: readonly McpToolEntry[] = [
           calendars: {
             type: 'array',
             items: { type: 'string' },
+            minItems: 1,
             description: '(ranges / day) Optional calendar ids to include; defaults to all loaded.',
           },
           calendar_id: {
@@ -871,6 +872,7 @@ export const TOOL_ENTRIES: readonly McpToolEntry[] = [
           },
           label_match: {
             type: 'string',
+            maxLength: MAX_LABEL_MATCH_LENGTH,
             description: '(ranges) Case-insensitive regex to filter rows by label (max 256 chars).',
           },
           group_by: {
@@ -961,6 +963,7 @@ export const TOOL_ENTRIES: readonly McpToolEntry[] = [
           calendars: {
             type: 'array',
             items: { type: 'string' },
+            minItems: 1,
             description:
               '(conflicts / free_slots / shared_events / score) Optional calendar ids; defaults to all loaded.',
           },
@@ -1023,6 +1026,7 @@ export const TOOL_ENTRIES: readonly McpToolEntry[] = [
           changes: {
             type: 'array',
             items: PROPOSED_CHANGE_SCHEMA,
+            minItems: 1,
             description: '(preview / apply, required) Non-empty list of move/add/remove edits.',
           },
           from: {

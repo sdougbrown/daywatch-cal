@@ -38,13 +38,12 @@ export function parseFeedUrl(raw: string): URL {
   let url: URL;
   try {
     url = new URL(raw);
+    // webcal:// is how calendar apps advertise .ics feeds; it is plain https.
+    if (url.protocol === 'webcal:') {
+      url = new URL(url.href.replace(/^webcal:/, 'https:'));
+    }
   } catch {
     throw new Error('"url" is not a valid URL.');
-  }
-
-  // webcal:// is how calendar apps advertise .ics feeds; it is plain https.
-  if (url.protocol === 'webcal:') {
-    url = new URL(url.href.replace(/^webcal:/, 'https:'));
   }
 
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
@@ -167,6 +166,7 @@ export async function fetchFeedText(
     }
 
     if (!response.ok) {
+      await response.body?.cancel();
       const authHint =
         response.status === 401 || response.status === 403
           ? ' The feed may require a valid auth token in the URL.'

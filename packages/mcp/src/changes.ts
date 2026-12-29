@@ -1,5 +1,6 @@
 import {
-  addMinutes,
+  getActiveWeekInterval,
+  minutesToTime,
   scoreSchedule,
   timeToMinutes,
   type DateRange,
@@ -19,7 +20,7 @@ import {
   nonEmptyStringField,
 } from './dispatch.js';
 import { dayDiff, getRangeDateWindow, parseDateArgument, shiftDay } from './inventory.js';
-import type { LoadedCalendar } from './state.js';
+import { cloneCalendarsMap, type LoadedCalendar } from './state.js';
 
 export interface ProposedChangeUpdates {
   start_time?: string;
@@ -106,6 +107,21 @@ const changeSpec = defineAction({
   handler: () => undefined,
 });
 
+function validateStrictRange(raw: unknown, errorPrefix: string): void {
+  const result = validateRangeCreate(raw, { mode: 'strict' });
+  // Core and MCP support overnight and multi-day durations; cal-rules flags
+  // startTime + duration > 24:00 as a foul specifically for consumers to opt in.
+  const blockingIssues = result.issues.filter(
+    (issue) => !(issue.field === 'duration' && issue.code === 'foul'),
+  );
+  if (blockingIssues.length > 0) {
+    const details = blockingIssues
+      .map((issue) => `${issue.field === '$' ? '' : `${issue.field}: `}${issue.message}`)
+      .join('; ');
+    throw new Error(`${errorPrefix}: ${details}.`);
+  }
+}
+
 function validateUpdatesObject(raw: unknown, prefix: string): ProposedChangeUpdates {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     throw new Error(`${prefix}.updates must be an object.`);
@@ -132,13 +148,7 @@ function validateUpdatesObject(raw: unknown, prefix: string): ProposedChangeUpda
 }
 
 function validateNewRangeObject(raw: unknown, prefix: string): DateRange {
-  const result = validateRangeCreate(raw, { mode: 'strict' });
-  if (!result.ok) {
-    const details = result.issues
-      .map((issue) => `${issue.field === '$' ? '' : `${issue.field}: `}${issue.message}`)
-      .join('; ');
-    throw new Error(`${prefix}.new_range is invalid: ${details}.`);
-  }
+  validateStrictRange(raw, `${prefix}.new_range is invalid`);
   return structuredClone(raw as DateRange);
 }
 
@@ -186,7 +196,22 @@ export function parseProposedChanges(raw: unknown): ProposedChange[] {
   });
 }
 
+function hasDayRecurrence(range: DateRange): boolean {
+  return Boolean(
+    range.everyWeekday?.length ||
+    range.everyDate?.length ||
+    range.everyMonth?.length ||
+    getActiveWeekInterval(range) !== undefined,
+  );
+}
+
 function applyDateShift(range: DateRange, date: string): DateRange {
+  if (hasDayRecurrence(range)) {
+    throw new Error(
+      `Range "${range.id}" is recurring; update "from_date"/"to_date" instead of "date".`,
+    );
+  }
+
   if (range.dates?.length) {
     if (range.dates.length !== 1) {
       throw new Error(
@@ -240,19 +265,35 @@ function effectiveDurationMinutes(range: DateRange): number | undefined {
   return undefined;
 }
 
+function computeEndTimeFromMinutes(startTime: string, duration: number): string | undefined {
+  const endMinutes = timeToMinutes(startTime) + duration;
+  if (endMinutes <= 1440) {
+    return minutesToTime(endMinutes);
+  }
+  // Cross-midnight duration: leave endTime unset so RangeEvaluator derives both endTime and endDate.
+  return undefined;
+}
+
 function applyMoveToRange(range: DateRange, updates: ProposedChangeUpdates): DateRange {
   let next: DateRange = structuredClone(range);
 
   if (updates.date !== undefined) {
     next = applyDateShift(next, updates.date);
   }
-  if (updates.from_date !== undefined) {
-    next.fromDate = updates.from_date;
-    next.dates = undefined;
-  }
-  if (updates.to_date !== undefined) {
-    next.toDate = updates.to_date;
-    next.dates = undefined;
+  if (updates.from_date !== undefined || updates.to_date !== undefined) {
+    if (range.dates?.length && (updates.from_date === undefined || updates.to_date === undefined)) {
+      throw new Error(
+        `Range "${range.id}" uses explicit dates; provide both "from_date" and "to_date" (or use "date").`,
+      );
+    }
+    if (updates.from_date !== undefined) {
+      next.fromDate = updates.from_date;
+      next.dates = undefined;
+    }
+    if (updates.to_date !== undefined) {
+      next.toDate = updates.to_date;
+      next.dates = undefined;
+    }
   }
   if (updates.timezone !== undefined) {
     next.timezone = updates.timezone;
@@ -263,52 +304,66 @@ function applyMoveToRange(range: DateRange, updates: ProposedChangeUpdates): Dat
 
   const prevDuration = effectiveDurationMinutes(range);
   const hadEndTime = range.endTime !== undefined;
-  const anchorDate = getRangeDateWindow(next)?.from ?? '2026-01-01';
+  const isRepeatEvery = range.repeatEvery !== undefined;
 
   if (updates.start_time !== undefined) {
     next.startTime = updates.start_time;
   }
 
-  if (updates.duration !== undefined && updates.end_time === undefined) {
-    // Explicit duration wins — clear stale endTime unless recomputed from startTime.
-    next.duration = updates.duration;
-    if (next.startTime) {
-      const shifted = addMinutes(anchorDate, next.startTime, updates.duration);
-      next.endTime = shifted.time;
-    } else {
-      next.endTime = undefined;
+  if (isRepeatEvery) {
+    // For repeatEvery ranges, endTime is the repeat window boundary and duration is per occurrence.
+    if (updates.end_time !== undefined) {
+      next.endTime = updates.end_time;
     }
+    if (updates.duration !== undefined) {
+      next.duration = updates.duration;
+    }
+  } else if (updates.duration !== undefined && updates.end_time === undefined) {
+    next.duration = updates.duration;
+    next.endTime = next.startTime
+      ? computeEndTimeFromMinutes(next.startTime, updates.duration)
+      : undefined;
   } else if (updates.end_time !== undefined && updates.duration === undefined) {
-    next.endTime = updates.end_time;
     if (next.startTime) {
       const startMin = timeToMinutes(next.startTime);
       const endMin = timeToMinutes(updates.end_time);
-      next.duration = endMin > startMin ? endMin - startMin : 1440 - startMin + endMin;
+      if (endMin === startMin) {
+        throw new Error('"updates.end_time" must be different from "start_time".');
+      }
+      const duration = endMin > startMin ? endMin - startMin : 1440 - startMin + endMin;
+      next.duration = duration;
+      next.endTime = endMin > startMin ? updates.end_time : undefined;
+    } else {
+      next.endTime = updates.end_time;
     }
   } else if (updates.end_time !== undefined && updates.duration !== undefined) {
+    if (next.startTime) {
+      const startMin = timeToMinutes(next.startTime);
+      const endMin = timeToMinutes(updates.end_time);
+      if (endMin === startMin) {
+        throw new Error('"updates.end_time" must be different from "start_time".');
+      }
+      const implied = endMin > startMin ? endMin - startMin : 1440 - startMin + endMin;
+      if (implied !== updates.duration && (startMin + updates.duration) % 1440 !== endMin % 1440) {
+        throw new Error(
+          `"updates.end_time" (${updates.end_time}) conflicts with "updates.duration" (${updates.duration}m) from ${next.startTime}.`,
+        );
+      }
+    }
     next.endTime = updates.end_time;
     next.duration = updates.duration;
   } else if (updates.start_time !== undefined && prevDuration !== undefined) {
-    // Shifted start_time only — preserve duration and shift endTime to stay in sync.
     next.duration = prevDuration;
     if (hadEndTime) {
-      const shifted = addMinutes(anchorDate, updates.start_time, prevDuration);
-      next.endTime = shifted.time;
+      next.endTime = computeEndTimeFromMinutes(updates.start_time, prevDuration);
     }
   }
 
-  // Strip undefined keys before strict validation.
   const cleaned = Object.fromEntries(
     Object.entries(next).filter(([, value]) => value !== undefined),
   ) as DateRange;
 
-  const validated = validateRangeCreate(cleaned, { mode: 'strict' });
-  if (!validated.ok) {
-    const details = validated.issues
-      .map((issue) => `${issue.field === '$' ? '' : `${issue.field}: `}${issue.message}`)
-      .join('; ');
-    throw new Error(`Moving range "${range.id}" produced an invalid range: ${details}.`);
-  }
+  validateStrictRange(cleaned, `Moving range "${range.id}" produced an invalid range`);
 
   return cleaned;
 }
@@ -344,16 +399,13 @@ function findMatchingCalendarIds(
 export function applyChangesToCalendars(
   sourceCalendars: Map<string, LoadedCalendar>,
   changes: ProposedChange[],
-): { calendars: Map<string, LoadedCalendar>; changesApplied: number } {
-  const calendars = new Map<string, LoadedCalendar>();
-  for (const [id, calendar] of sourceCalendars.entries()) {
-    calendars.set(id, {
-      source: calendar.source,
-      effectiveWindow: calendar.effectiveWindow ? { ...calendar.effectiveWindow } : null,
-      ranges: calendar.ranges.map((range) => structuredClone(range)),
-    });
-  }
-
+): {
+  calendars: Map<string, LoadedCalendar>;
+  changesApplied: number;
+  affectedWindow: { from: string; to: string } | null;
+} {
+  const calendars = cloneCalendarsMap(sourceCalendars);
+  const windows: Array<{ from: string; to: string }> = [];
   let changesApplied = 0;
 
   for (const change of changes) {
@@ -366,15 +418,26 @@ export function applyChangesToCalendars(
         );
         for (const calendarId of targetCalendars) {
           const calendar = calendars.get(calendarId)!;
-          calendar.ranges = calendar.ranges.map((range) =>
-            range.id === change.range_id ? applyMoveToRange(range, change.updates!) : range,
-          );
+          calendar.ranges = calendar.ranges.map((range) => {
+            if (range.id !== change.range_id) {
+              return range;
+            }
+            const beforeWindow = getRangeDateWindow(range);
+            if (beforeWindow) windows.push(beforeWindow);
+            const moved = applyMoveToRange(range, change.updates!);
+            const afterWindow = getRangeDateWindow(moved);
+            if (afterWindow) windows.push(afterWindow);
+            return moved;
+          });
         }
         changesApplied += 1;
         break;
       }
 
       case 'add': {
+        const addedWindow = getRangeDateWindow(change.new_range!);
+        if (addedWindow) windows.push(addedWindow);
+
         const targetId =
           change.calendar_id ??
           (calendars.keys().next().value as string | undefined) ??
@@ -401,6 +464,12 @@ export function applyChangesToCalendars(
         );
         for (const calendarId of targetCalendars) {
           const calendar = calendars.get(calendarId)!;
+          for (const range of calendar.ranges) {
+            if (range.id === change.range_id) {
+              const removedWindow = getRangeDateWindow(range);
+              if (removedWindow) windows.push(removedWindow);
+            }
+          }
           calendar.ranges = calendar.ranges.filter((range) => range.id !== change.range_id);
         }
         changesApplied += 1;
@@ -409,62 +478,17 @@ export function applyChangesToCalendars(
     }
   }
 
-  return { calendars, changesApplied };
-}
-
-export function getDefaultSuggestionWindow(
-  calendars: Map<string, LoadedCalendar>,
-  changes: ProposedChange[],
-): { from: string; to: string } {
-  const windows: Array<{ from: string; to: string }> = [];
-
-  for (const change of changes) {
-    if (change.action === 'add') {
-      const window = getRangeDateWindow(change.new_range!);
-      if (window) {
-        windows.push(window);
-      }
-      continue;
-    }
-
-    const targetCalendars = findMatchingCalendarIds(
-      calendars,
-      change.range_id!,
-      change.calendar_id,
-    );
-    for (const calendarId of targetCalendars) {
-      const range = calendars
-        .get(calendarId)!
-        .ranges.find((candidate) => candidate.id === change.range_id);
-      if (!range) continue;
-
-      const originalWindow = getRangeDateWindow(range);
-      if (originalWindow) {
-        windows.push(originalWindow);
-      }
-
-      if (change.action === 'move') {
-        const movedWindow = getRangeDateWindow(applyMoveToRange(range, change.updates!));
-        if (movedWindow) {
-          windows.push(movedWindow);
-        }
-      }
-    }
+  let affectedWindow: { from: string; to: string } | null = null;
+  if (windows.length > 0) {
+    const earliest = windows.map((window) => window.from).sort()[0];
+    const latest = windows.map((window) => window.to).sort()[windows.length - 1];
+    affectedWindow = {
+      from: shiftDay(earliest, -7),
+      to: shiftDay(latest, 7),
+    };
   }
 
-  if (windows.length === 0) {
-    throw new Error(
-      'Could not infer a scoring window from the proposed changes. Provide "from" and "to".',
-    );
-  }
-
-  const earliest = windows.map((window) => window.from).sort()[0];
-  const latest = windows.map((window) => window.to).sort()[windows.length - 1];
-
-  return {
-    from: shiftDay(earliest, -7),
-    to: shiftDay(latest, 7),
-  };
+  return { calendars, changesApplied, affectedWindow };
 }
 
 export function summarizeCalendars(

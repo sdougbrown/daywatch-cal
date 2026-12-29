@@ -68,7 +68,7 @@ Each tool routes via an `action` enum with flat JSON Schemas (`additionalPropert
 
 | Tool | Actions | Annotations |
 | --- | --- | --- |
-| **`calendar`** | `load`, `remove`, `set_timezone`, `export_ics` | `idempotentHint: true`, `openWorldHint: true` |
+| **`calendar`** | `load`, `remove`, `set_timezone`, `export_ics` | `openWorldHint: true` |
 | **`inspect`** | `calendars`, `ranges`, `day`, `expand` | `readOnlyHint: true`, `idempotentHint: true` |
 | **`find`** | `conflicts`, `free_slots`, `shared_events`, `score` | `readOnlyHint: true`, `idempotentHint: true` |
 | **`changes`** | `preview`, `apply` | `readOnlyHint: false`, `destructiveHint: false` |

@@ -120,7 +120,16 @@ function parseValidatedRanges(data: string): DateRange[] {
   }
 
   const results = validateRanges(parsed, { mode: 'strict' });
-  const failures = results.filter((result) => !result.ok);
+  // Core and MCP support overnight and multi-day durations; cal-rules flags
+  // startTime + duration > 24:00 as a foul specifically for consumers to opt in.
+  const failures = results
+    .map((result) => ({
+      index: result.index,
+      issues: result.issues.filter(
+        (issue) => !(issue.field === 'duration' && issue.code === 'foul'),
+      ),
+    }))
+    .filter((entry) => entry.issues.length > 0);
   if (failures.length > 0) {
     const details = failures
       .slice(0, 5)
@@ -142,6 +151,9 @@ function parseValidatedRanges(data: string): DateRange[] {
 
 function readLocalCalendarFile(filePath: string): string {
   const stats = statSync(filePath);
+  if (!stats.isFile()) {
+    throw new Error(`"${filePath}" is not a regular file.`);
+  }
   if (stats.size > MAX_FEED_BYTES) {
     throw new Error(
       `File "${filePath}" exceeded the ${MAX_FEED_BYTES / 1024 / 1024} MB size limit.`,
@@ -177,11 +189,6 @@ export async function loadCalendarIntoSession(
     throw new Error('Provide exactly one of "data", "path", or "url".');
   }
 
-  if (input.timezone) {
-    session.setTimezone(input.timezone);
-  }
-
-  const calendarId = session.createCalendarId(input.id);
   const adapterOptions =
     input.include_tentative !== undefined
       ? { includeTentative: input.include_tentative }
@@ -206,6 +213,11 @@ export async function loadCalendarIntoSession(
     ranges = parseValidatedRanges(rawText);
   }
 
+  // Commit session mutations only after fetching, parsing, and validation succeed.
+  if (input.timezone) {
+    session.setTimezone(input.timezone);
+  }
+  const calendarId = session.createCalendarId(input.id);
   session.loadCalendar(calendarId, ranges, source, effectiveWindow);
   const labelSummary = collectUniqueLabels(ranges, 20);
 

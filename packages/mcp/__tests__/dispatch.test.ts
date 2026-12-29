@@ -63,7 +63,215 @@ describe('MCP action schemas and Umpire dispatch', () => {
     expect(byName.get('inspect')?.annotations?.readOnlyHint).toBe(true);
     expect(byName.get('find')?.annotations?.readOnlyHint).toBe(true);
     expect(byName.get('calendar')?.annotations?.openWorldHint).toBe(true);
+    expect(byName.get('calendar')?.annotations?.idempotentHint).toBe(false);
     expect(byName.get('changes')?.annotations?.readOnlyHint).toBe(false);
+  });
+
+  it('rejects explicit null on optional fields and prioritizes field validator errors over cross-field rules', async () => {
+    const session = new CalendarSession('UTC');
+    session.loadCalendar(
+      'work',
+      [{ id: 'm1', label: 'Standup', dates: ['2026-03-25'], startTime: '09:00', endTime: '09:30' }],
+      'ranges',
+    );
+
+    const nullTo = await handleToolCall(session, 'changes', {
+      action: 'preview',
+      changes: [{ action: 'remove', range_id: 'm1', reason: 'test' }],
+      from: '2026-03-25',
+      to: null,
+    });
+    expect(nullTo.isError).toBe(true);
+    expect(getText(nullTo)).toContain('"to" must be a valid YYYY-MM-DD date');
+
+    const nullFromDate = await handleToolCall(session, 'changes', {
+      action: 'apply',
+      changes: [{ action: 'move', range_id: 'm1', updates: { from_date: null }, reason: 'bad' }],
+    });
+    expect(nullFromDate.isError).toBe(true);
+    expect(getText(nullFromDate)).toContain('"updates.from_date" must be a valid YYYY-MM-DD date');
+
+    const bogusChangeAction = await handleToolCall(session, 'changes', {
+      action: 'apply',
+      changes: [{ action: 'bogus', range_id: 'm1', reason: 'bad' }],
+    });
+    expect(bogusChangeAction.isError).toBe(true);
+    expect(getText(bogusChangeAction)).toContain('"action" must be one of: move, add, remove');
+
+    const wrongAllType = await handleToolCall(session, 'calendar', {
+      action: 'remove',
+      all: 'yes',
+    });
+    expect(wrongAllType.isError).toBe(true);
+    expect(getText(wrongAllType)).toContain('"all" must be a boolean');
+  });
+
+  it('handles midnight 24:00, overnight moves, multi-day continuous spans, repeatEvery, one-sided shared_events, and load atomicity', async () => {
+    const session = new CalendarSession('UTC');
+    session.loadCalendar(
+      'ops',
+      [
+        {
+          id: 'shift',
+          label: 'Late Shift',
+          dates: ['2026-03-25'],
+          startTime: '22:00',
+          endTime: '23:00',
+          duration: 60,
+        },
+        {
+          id: 'on-call',
+          label: 'On-call',
+          fromDate: '2026-03-20',
+          toDate: '2026-03-22',
+          startTime: '09:00',
+          endTime: '10:00',
+          duration: 2940,
+        },
+        {
+          id: 'checks',
+          label: 'Hourly Check',
+          dates: ['2026-03-25'],
+          startTime: '09:00',
+          endTime: '17:00',
+          repeatEvery: 120,
+          duration: 30,
+        },
+      ],
+      'ranges',
+    );
+
+    // Move 60m shift to 23:00 -> exact midnight end must be "24:00", not "00:00".
+    const midnightMove = await handleToolCall(session, 'changes', {
+      action: 'apply',
+      changes: [
+        {
+          action: 'move',
+          range_id: 'shift',
+          updates: { start_time: '23:00' },
+          reason: 'Push to midnight',
+        },
+      ],
+    });
+    expect(midnightMove.isError).toBeUndefined();
+    expect(session.getAllRanges(['ops']).find((r) => r.id === 'shift')).toMatchObject({
+      startTime: '23:00',
+      endTime: '24:00',
+      duration: 60,
+    });
+
+    // Overnight move (23:00 -> 01:00 = 120m) and moving an existing multi-day continuous span both succeed.
+    const overnightAndSpan = await handleToolCall(session, 'changes', {
+      action: 'apply',
+      changes: [
+        {
+          action: 'move',
+          range_id: 'shift',
+          updates: { end_time: '01:00' },
+          reason: 'Extend overnight',
+        },
+        {
+          action: 'move',
+          range_id: 'on-call',
+          updates: { date: '2026-03-27' },
+          reason: 'Push on-call by a week',
+        },
+        {
+          action: 'move',
+          range_id: 'checks',
+          updates: { start_time: '10:00' },
+          reason: 'Start checks an hour later without collapsing endTime',
+        },
+      ],
+    });
+    expect(overnightAndSpan.isError).toBeUndefined();
+    expect(session.getAllRanges(['ops']).find((r) => r.id === 'shift')).toMatchObject({
+      startTime: '23:00',
+      duration: 120,
+    });
+    expect(session.getAllRanges(['ops']).find((r) => r.id === 'on-call')).toMatchObject({
+      fromDate: '2026-03-27',
+      toDate: '2026-03-29',
+      duration: 2940,
+    });
+    expect(session.getAllRanges(['ops']).find((r) => r.id === 'checks')).toMatchObject({
+      startTime: '10:00',
+      endTime: '17:00',
+      repeatEvery: 120,
+      duration: 30,
+    });
+
+    // Multi-step preview: add then move in the same batch without explicit from/to.
+    const chainedPreview = await handleToolCall(session, 'changes', {
+      action: 'preview',
+      changes: [
+        {
+          action: 'add',
+          calendar_id: 'ops',
+          new_range: {
+            id: 'temp-1',
+            label: 'Temp',
+            dates: ['2026-05-10'],
+            startTime: '10:00',
+            endTime: '11:00',
+          },
+          reason: 'Add temp',
+        },
+        {
+          action: 'move',
+          range_id: 'temp-1',
+          updates: { start_time: '13:00' },
+          reason: 'Move newly added range',
+        },
+      ],
+    });
+    expect(chainedPreview.isError).toBeUndefined();
+
+    // Failed load must not mutate session timezone or leak a calendar-N id.
+    const badLoad = await handleToolCall(session, 'calendar', {
+      action: 'load',
+      source: 'ranges',
+      data: 'not-json',
+      timezone: 'America/Los_Angeles',
+    });
+    expect(badLoad.isError).toBe(true);
+    expect(session.timezone).toBe('UTC');
+    expect(session.createCalendarId()).toBe('calendar-1');
+
+    // One-sided `from` filter on shared_events includes all dates >= from (not just a single day).
+    session.loadCalendar(
+      'p1',
+      [
+        {
+          id: 's-future',
+          label: 'Future Sync',
+          dates: ['2026-06-15'],
+          startTime: '10:00',
+          endTime: '11:00',
+        },
+      ],
+      'ranges',
+    );
+    session.loadCalendar(
+      'p2',
+      [
+        {
+          id: 's-future',
+          label: 'Future Sync',
+          dates: ['2026-06-15'],
+          startTime: '10:00',
+          endTime: '11:00',
+        },
+      ],
+      'ranges',
+    );
+    const shared = await handleToolCall(session, 'find', {
+      action: 'shared_events',
+      calendars: ['p1', 'p2'],
+      from: '2026-06-01',
+    });
+    expect(shared.isError).toBeUndefined();
+    expect(parseJson<{ total: number }>(shared).total).toBe(1);
   });
 
   it('rejects missing, invalid, prototype-polluted, and cross-action arguments with repair text', async () => {

@@ -63,7 +63,12 @@ export function defineAction<F extends Record<string, ActionFieldDef>, THandler>
 
   for (const [key, def] of Object.entries(config.fields)) {
     const { validator, ...fieldDef } = def;
-    fields[key] = fieldDef;
+    // Treat explicit null as present so validators and cross-field rules reject it
+    // instead of silently treating null as omitted.
+    fields[key] = {
+      isEmpty: (value) => value === undefined,
+      ...fieldDef,
+    };
     if (validator !== undefined) {
       validators[key] = validator;
     }
@@ -79,23 +84,29 @@ export function defineAction<F extends Record<string, ActionFieldDef>, THandler>
     allowedKeys,
     check(args) {
       const checked = checkCreate<NormalizeFields<F>>(policy, args);
-      if (!checked.ok) {
-        return {
-          issues: checked.issues.map((issue) => ({
-            field: issue.field,
-            kind: issue.kind,
-            message: issue.message,
-          })),
-          ok: false,
+      const requiredIssues: McpActionIssue[] = [];
+      const invalidIssues: McpActionIssue[] = [];
+      const policyIssues: McpActionIssue[] = [];
+
+      for (const issue of checked.issues) {
+        const entry: McpActionIssue = {
+          field: issue.field,
+          kind: issue.kind,
+          message: issue.message,
         };
+        if (issue.kind === 'required') {
+          requiredIssues.push(entry);
+        } else {
+          policyIssues.push(entry);
+        }
       }
 
-      const issues: McpActionIssue[] = [];
-      const availability = policy.check(args);
+      // Surface FieldDef validator failures before cross-field disabled/foul rules so
+      // invalid discriminators or wrong types report the concrete field error first.
       for (const key of allowedKeys) {
-        const status = availability[key as keyof typeof availability];
+        const status = checked.availability[key as keyof typeof checked.availability];
         if (status.satisfied && status.enabled && status.valid === false) {
-          issues.push({
+          invalidIssues.push({
             field: key,
             kind: 'invalid',
             message: status.error ?? `"${key}" is invalid.`,
@@ -103,6 +114,7 @@ export function defineAction<F extends Record<string, ActionFieldDef>, THandler>
         }
       }
 
+      const issues = [...requiredIssues, ...invalidIssues, ...policyIssues];
       return {
         issues,
         ok: issues.length === 0,

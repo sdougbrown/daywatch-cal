@@ -4,6 +4,7 @@ import {
   type DateRange,
   type RangeEvaluator,
 } from '@daywatch/cal';
+import { buildDayDetailModel } from '@daywatch/cal-models';
 
 import type { CalendarSession } from './state.js';
 
@@ -271,18 +272,17 @@ export function rangeOverlapsDateFilter(range: DateRange, from?: string, to?: st
     return true;
   }
 
-  const windowFrom = from ?? to!;
-  const windowTo = to ?? from!;
-
   if (range.dates?.length) {
-    return range.dates.some((date) => date >= windowFrom && date <= windowTo);
+    return range.dates.some(
+      (date) => (from === undefined || date >= from) && (to === undefined || date <= to),
+    );
   }
 
-  if (range.toDate && range.toDate < windowFrom) {
+  if (from !== undefined && range.toDate && range.toDate < from) {
     return false;
   }
 
-  if (range.fromDate && range.fromDate > windowTo) {
+  if (to !== undefined && range.fromDate && range.fromDate > to) {
     return false;
   }
 
@@ -466,38 +466,26 @@ export function buildDayDetail(
   ranges: DateRange[],
   date: string,
 ): { time_slots: DayDetailTimeSlot[]; all_day_ranges: DayDetailAllDayRange[] } {
-  const timeSlots: DayDetailTimeSlot[] = [];
-  const allDayRanges: DayDetailAllDayRange[] = [];
-  const previousDate = shiftDay(date, -1);
-  const nextDate = shiftDay(date, 1);
+  const model = buildDayDetailModel(date, ranges, evaluator);
 
-  for (const entry of evaluator.getTimedEntriesForDay(ranges, date, { includeFree: true })) {
-    if (entry.allDay) {
-      const range = ranges[entry.rangeIndex];
-      const previousInRange = evaluator.isDateInRange(previousDate, range);
-      const nextInRange = evaluator.isDateInRange(nextDate, range);
-
-      allDayRanges.push({
-        range_id: range.id,
-        label: range.label,
-        is_start: !previousInRange,
-        is_end: !nextInRange,
-        is_continuation: previousInRange && nextInRange,
-        ...(range.displayType !== undefined ? { display_type: range.displayType } : {}),
-      });
-    } else {
-      timeSlots.push({
-        start_time: entry.slot.startTime,
-        end_time: entry.slot.endTime,
-        ...(entry.slot.endDate !== undefined ? { end_date: entry.slot.endDate } : {}),
-        duration: entry.slot.duration,
-        range_id: entry.slot.rangeId,
-        label: entry.slot.label,
-      });
-    }
-  }
-
-  return { time_slots: timeSlots, all_day_ranges: allDayRanges };
+  return {
+    time_slots: model.timeSlots.map((slot) => ({
+      start_time: slot.startTime,
+      end_time: slot.endTime,
+      ...(slot.endDate !== undefined ? { end_date: slot.endDate } : {}),
+      duration: slot.duration,
+      range_id: slot.rangeId,
+      label: slot.label,
+    })),
+    all_day_ranges: model.allDayRanges.map((info) => ({
+      range_id: info.rangeId,
+      label: info.label,
+      is_start: info.isStart,
+      is_end: info.isEnd,
+      is_continuation: info.isContinuation,
+      ...(info.displayType !== undefined ? { display_type: info.displayType } : {}),
+    })),
+  };
 }
 
 export function buildSharedEvents(

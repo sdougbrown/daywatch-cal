@@ -27,6 +27,20 @@ export interface CalendarSummaryRow {
   effective_window: { from: string; to: string } | null;
 }
 
+export function cloneCalendarsMap(
+  source: Map<string, LoadedCalendar>,
+): Map<string, LoadedCalendar> {
+  const cloned = new Map<string, LoadedCalendar>();
+  for (const [id, calendar] of source.entries()) {
+    cloned.set(id, {
+      source: calendar.source,
+      effectiveWindow: calendar.effectiveWindow ? { ...calendar.effectiveWindow } : null,
+      ranges: calendar.ranges.map((range) => structuredClone(range)),
+    });
+  }
+  return cloned;
+}
+
 export class CalendarSession {
   calendars: Map<string, LoadedCalendar>;
   timezone: string;
@@ -161,73 +175,11 @@ export class CalendarSession {
   }
 
   cloneCalendars(): Map<string, LoadedCalendar> {
-    const cloned = new Map<string, LoadedCalendar>();
-    for (const [id, calendar] of this.calendars.entries()) {
-      cloned.set(id, {
-        source: calendar.source,
-        effectiveWindow: calendar.effectiveWindow ? { ...calendar.effectiveWindow } : null,
-        ranges: calendar.ranges.map((range) => structuredClone(range)),
-      });
-    }
-    return cloned;
+    return cloneCalendarsMap(this.calendars);
   }
 
   replaceCalendars(next: Map<string, LoadedCalendar>): void {
     this.calendars = next;
-  }
-
-  findRangeCalendar(rangeId: string): string | undefined {
-    for (const [calendarId, calendar] of this.calendars.entries()) {
-      if (calendar.ranges.some((range) => range.id === rangeId)) {
-        return calendarId;
-      }
-    }
-
-    return undefined;
-  }
-
-  updateRange(rangeId: string, updates: Partial<DateRange>): boolean {
-    for (const calendar of this.calendars.values()) {
-      const rangeIndex = calendar.ranges.findIndex((range) => range.id === rangeId);
-      if (rangeIndex === -1) {
-        continue;
-      }
-
-      calendar.ranges[rangeIndex] = {
-        ...calendar.ranges[rangeIndex],
-        ...updates,
-      };
-
-      return true;
-    }
-
-    return false;
-  }
-
-  removeRange(rangeId: string): boolean {
-    for (const calendar of this.calendars.values()) {
-      const originalLength = calendar.ranges.length;
-      calendar.ranges = calendar.ranges.filter((range) => range.id !== rangeId);
-      if (calendar.ranges.length !== originalLength) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  addRange(calendarId: string, range: DateRange): void {
-    const calendar = this.calendars.get(calendarId);
-    if (calendar) {
-      calendar.ranges.push(range);
-      return;
-    }
-
-    this.calendars.set(calendarId, {
-      ranges: [range],
-      source: 'ranges',
-      effectiveWindow: null,
-    });
   }
 
   getCalendarSummary(): CalendarSummaryRow[] {

@@ -149,37 +149,15 @@ describe('CalendarSession', () => {
     expect(second).toBe('calendar-2');
   });
 
-  it('finds, updates, removes, and adds ranges by calendar', () => {
+  it('clones and replaces calendars without mutating the original snapshot', () => {
     const session = new CalendarSession('UTC');
-
     session.loadCalendar('work', [makeRange('meeting', 'Meeting')], 'ranges');
-    session.loadCalendar('personal', [makeRange('gym', 'Gym')], 'ics');
 
-    expect(session.findRangeCalendar('meeting')).toBe('work');
-    expect(session.findRangeCalendar('gym')).toBe('personal');
-    expect(session.findRangeCalendar('missing')).toBeUndefined();
+    const cloned = session.cloneCalendars();
+    cloned.get('work')!.ranges[0].label = 'Mutated';
+    expect(session.getAllRanges(['work'])[0].label).toBe('Meeting');
 
-    expect(session.updateRange('meeting', { startTime: '10:00', endTime: '11:00' })).toBe(true);
-    expect(session.getAllRanges(['work'])).toEqual([
-      makeRange('meeting', 'Meeting', {
-        startTime: '10:00',
-        endTime: '11:00',
-      }),
-    ]);
-
-    expect(session.removeRange('gym')).toBe(true);
-    expect(session.getAllRanges(['personal'])).toEqual([]);
-    expect(session.removeRange('missing')).toBe(false);
-
-    session.addRange(
-      'personal',
-      makeRange('lunch', 'Lunch', { startTime: '12:00', endTime: '13:00' }),
-    );
-    expect(session.getAllRanges(['personal'])).toEqual([
-      makeRange('lunch', 'Lunch', {
-        startTime: '12:00',
-        endTime: '13:00',
-      }),
-    ]);
+    session.replaceCalendars(cloned);
+    expect(session.getAllRanges(['work'])[0].label).toBe('Mutated');
   });
 });

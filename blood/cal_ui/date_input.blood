@@ -93,10 +93,8 @@ priv fn DateInput.set(mut s: DateInput, date: std.time.Date, config: CalendarCon
 /// Opens on a date that can be picked. The rules may have changed since the calendar last showed.
 priv fn DateInput.open_calendar(mut s: DateInput, config: CalendarConfig) {
     s.open = true
-    let near = s.value(config) ?? config.rules.clamp(s.calendar.cursor)
-    let found = config.rules.seek(near, 1)
-    if found is .None { found = config.rules.seek(near, -1) }
-    if found is .Some(date) { s.calendar.show(date, config.months) }
+    s.calendar.view = .Days
+    if config.rules.near(s.value(config) ?? s.calendar.cursor) is .Some(date) { s.calendar.show(date, config.months) }
 }
 
 /// `config` with Tab wired to the panel's footer.
@@ -116,7 +114,9 @@ pub fn DateInput.on<Msg>(mut s: DateInput, move msg: DateInputMsg, config: Calen
         .Typed(text) => {
             s.text = move text
             s.settled = false
-            if s.value(config) is .Some(date) { s.calendar.show(date, config.months) }
+            if s.value(config) is .Some(date) {
+                s.calendar.show(date, config.months)
+            }
         }
         .Settle => s.settled = true
         .Toggle => if s.open { s.open = false } else { s.open_calendar(config) }

@@ -485,3 +485,193 @@ test "large text makes the calendar's rows taller" {
     assert head.h >= 37.0
     assert foot.y + foot.h + 12.0 == all.y + all.h
 }
+
+test "the heading leads to months, then years, and choosing comes back down" {
+    let r = rig()?
+    r.app.config.rules = cal.DateRules {}
+    r.frame()
+    r.send(.Activate { id: due_id().child("field").child("toggle") })
+    let height = r.w.rect_of(due_id().child("float").child("panel"))
+    let title = panel_calendar().child("head").child("title0").child("open")
+    r.send(.Activate { id: title })
+    assert r.app.due.calendar.view == .Months
+    // December is the last of the twelve, and has the keyboard.
+    assert r.w.focused() == cal_ui.choice_id(panel_calendar(), 11)
+    r.send(.Activate { id: title })
+    assert r.app.due.calendar.view == .Years
+    assert r.w.rect_of(due_id().child("float").child("panel")) == height
+    // Today is in 2019 to 2030. Three pages back is 1983 to 1994.
+    assert r.w.focused() == cal_ui.choice_id(panel_calendar(), 7)
+    for _i in 0..3u64 { r.send(.Activate { id: panel_calendar().child("head").child("prev") }) }
+    r.send(.Activate { id: cal_ui.choice_id(panel_calendar(), 1) })
+    assert r.app.due.calendar.view == .Months
+    r.send(.Activate { id: cal_ui.choice_id(panel_calendar(), 1) })
+    assert r.app.due.calendar.view == .Days
+    // The cursor was on the 28th.
+    assert r.w.focused() == r.day("1984-02-28")?
+    assert r.app.due.open && r.app.due.value(r.app.config) is .None
+    r.send(.Activate { id: r.day("1984-02-29")? })
+    assert r.app.due.value(r.app.config) == .Some(d("1984-02-29")?)
+}
+
+test "the keyboard walks months and years, and Escape goes back one step before closing" {
+    let r = rig()?
+    r.app.config.rules = cal.DateRules {}
+    r.frame()
+    r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
+    r.press(.Down)
+    r.send(.Activate { id: panel_calendar().child("head").child("title0").child("open") })
+    r.press(.Right)
+    assert r.app.due.calendar.cursor == d("2027-01-28")?
+    r.press(.Down)
+    assert r.app.due.calendar.cursor == d("2027-04-28")?
+    r.press(.PageUp)
+    assert r.app.due.calendar.cursor == d("2026-04-28")?
+    assert r.w.focused() == cal_ui.choice_id(panel_calendar(), 3)
+    r.press(.Tab)
+    assert r.w.focused() == due_id().child("float").child("panel").child("foot").child("today")
+    r.send(.Focus { id: cal_ui.choice_id(panel_calendar(), 3) })
+    r.press(.Escape)
+    assert r.app.due.open && r.app.due.calendar.view == .Days
+    assert r.w.focused() == r.day("2026-04-28")?
+    r.send(.Activate { id: panel_calendar().child("head").child("title0").child("open") })
+    r.send(.Activate { id: panel_calendar().child("head").child("title0").child("open") })
+    r.press(.Up)
+    assert r.app.due.calendar.cursor == d("2023-04-28")?
+    // Pages line up with today, not with the cursor.
+    assert r.w.focused() == cal_ui.choice_id(panel_calendar(), 4)
+    // Text that names a date shows its days.
+    let cmds = ui.Cmds.new<Msg>()
+    r.app.due.on(.Typed("2027-02-14"), r.app.config, due_id(), mut cmds)
+    assert r.app.due.calendar.view == .Days
+    r.w.invalidate()
+    r.frame()
+    r.send(.Activate { id: panel_calendar().child("head").child("title0").child("open") })
+    // Closing and opening again starts from the days.
+    r.send(.Down { x: 600.0, y: 780.0 })
+    r.send(.Up { x: 600.0, y: 780.0 })
+    assert !r.app.due.open
+    r.send(.Activate { id: due_id().child("field").child("toggle") })
+    assert r.app.due.calendar.view == .Days
+}
+
+test "a month or year with nothing to pick is refused, and one with little lands on what there is" {
+    let config = cal_ui.CalendarConfig { today: d("2026-12-28")? }
+    config.rules = cal.DateRules { min: .Some(d("2025-11-29")?), max: .Some(d("2027-02-03")?) }
+    assert config.rules.allows_any(d("2025-11-01")?, d("2025-11-30")?)
+    assert !config.rules.allows_any(d("2025-10-01")?, d("2025-10-31")?)
+    assert config.rules.allows_any(d("2027-01-01")?, d("2027-12-31")?)
+    assert !config.rules.allows_any(d("2028-01-01")?, d("2028-12-31")?)
+    config.rules.blocked.push(d("2025-11-29")?)
+    config.rules.blocked.push(d("2025-11-30")?)
+    assert !config.rules.allows_any(d("2025-11-01")?, d("2025-11-30")?)
+
+    let cmds = ui.Cmds.new<Msg>()
+    let s = cal_ui.CalendarState.at(d("2026-10-15")?)
+    s.view = .Years
+    s.on(.Jump(d("2025-01-01")?), config, trip_id(), mut cmds)
+    assert s.view == .Months && s.cursor == d("2025-12-01")?
+    s.view = .Years
+    s.on(.Jump(d("2027-01-01")?), config, trip_id(), mut cmds)
+    assert s.cursor == d("2027-02-03")? && s.month == d("2027-02-01")?
+}
+
+test "months and years are named for a screen reader" {
+    let r = rig()?
+    let title = trip_id().child("head").child("title0").child("open")
+    assert r.w.a11y.speak(title).contains("December 2026, choose month and year")
+    r.send(.Activate { id: title })
+    assert r.w.a11y.speak(title).contains("2026, choose year")
+    assert r.w.a11y.speak(cal_ui.choice_id(trip_id(), 11)).contains("December 2026")
+    // The rules start in December.
+    assert r.w.a11y.speak(cal_ui.choice_id(trip_id(), 10)).contains("November 2026, unavailable")
+    assert r.w.a11y.speak(trip_id().child("head").child("next")).contains("Next year")
+}
+
+test "Escape goes back to the days wherever focus is, and only then closes" {
+    let r = rig()?
+    r.send(.Activate { id: due_id().child("field").child("toggle") })
+    r.send(.Activate { id: panel_calendar().child("head").child("title0").child("open") })
+    r.send(.Focus { id: panel_calendar().child("head").child("next") })
+    r.press(.Escape)
+    assert r.app.due.open && r.app.due.calendar.view == .Days
+    r.press(.Escape)
+    assert !r.app.due.open
+
+    r.send(.Activate { id: trip_id().child("head").child("title0").child("open") })
+    r.send(.Focus { id: trip_id().child("head").child("next") })
+    r.press(.Escape)
+    assert r.app.trip.view == .Days
+}
+
+test "a month can take the keyboard when the cursor's own day is refused" {
+    let r = rig()?
+    r.app.trip = cal_ui.CalendarState.at(d("2026-12-30")?)
+    r.w.invalidate()
+    r.frame()
+    r.send(.Activate { id: trip_id().child("head").child("title0").child("open") })
+    assert r.w.focused() == cal_ui.choice_id(trip_id(), 11)
+}
+
+test "each heading opens the choice for its own month" {
+    let r = rig()?
+    r.app.config.months = 2
+    r.w.invalidate()
+    r.frame()
+    r.send(.Activate { id: trip_id().child("head").child("title1").child("open") })
+    assert r.app.trip.view == .Months && r.app.trip.cursor == d("2027-01-28")?
+    assert r.w.focused() == cal_ui.choice_id(trip_id(), 0)
+}
+
+test "showing a date leaves the choice of months or years" {
+    let s = cal_ui.CalendarState.at(d("2026-12-28")?)
+    s.view = .Years
+    s.show(d("2027-03-04")?, 1)
+    assert s.view == .Days && s.month == d("2027-03-01")?
+}
+
+test "the heading of a month with nothing to pick still opens its own year" {
+    let r = rig()?
+    r.app.config.months = 2
+    r.app.config.rules = cal.DateRules { max: .Some(d("2026-12-31")?) }
+    r.w.invalidate()
+    r.frame()
+    let title = trip_id().child("head").child("title0").child("open")
+    r.send(.Activate { id: trip_id().child("head").child("title1").child("open") })
+    assert r.w.a11y.speak(title).contains("2027, choose year")
+    // No month of 2027 can take the keyboard, so the heading does.
+    assert r.w.focused() == title
+    r.press(.Escape)
+    assert r.app.trip.view == .Days && r.app.trip.month == d("2026-12-01")?
+    assert r.app.trip.cursor == d("2026-12-31")?
+    assert r.w.focused() == (r.app.trip.day_id(trip_id(), d("2026-12-31")?, r.app.config) ?? ui.Id.none())
+}
+
+test "the choice of years stops at the first and last year there is" {
+    for ends in [("9999-06-15", "9988 ", 11u64), ("0000-06-15", "0 ", 0u64)] {
+        let r = rig()?
+        r.app.config.rules = cal.DateRules {}
+        r.app.trip = cal_ui.CalendarState.at(d(ends.0)?)
+        r.app.trip.view = .Years
+        r.w.invalidate()
+        r.frame()
+        assert r.w.a11y.speak(trip_id().child("head").child("title0").child("open")).starts_with(ends.1)
+        for i in 0..12u64 { assert !r.w.a11y.speak(cal_ui.choice_id(trip_id(), i)).contains("unavailable") }
+        let cursor = cal_ui.choice_id(trip_id(), ends.2)
+        r.send(.Activate { id: cursor })
+        assert r.app.trip.view == .Months && r.app.trip.cursor == d(ends.0)?
+    }
+}
+
+test "every month a range covers is marked" {
+    let r = rig()?
+    r.app.config.rules = cal.DateRules {}
+    r.app.selection = .Complete { start: d("2026-09-15")?, end: d("2026-11-15")? }
+    r.w.invalidate()
+    r.frame()
+    r.send(.Activate { id: trip_id().child("head").child("title0").child("open") })
+    for i in 0..12u64 {
+        let .Some(month) = r.w.a11y.node(cal_ui.choice_id(trip_id(), i)) else { assert false; return }
+        assert ((month.flags & ui.SELECTED) != 0u8) == (i >= 8 && i <= 10)
+    }
+}

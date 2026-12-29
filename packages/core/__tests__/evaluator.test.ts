@@ -766,8 +766,24 @@ describe('RangeEvaluator', () => {
         transparency: 'transparent',
       });
 
-      const ranges = [overnightFyi, legacyFyi, allDayFyi];
-      expect(evaluator.getTimedEntriesForDay(ranges, '2026-12-29')).toEqual([]);
+      const busyMorning = makeRange({
+        id: 'busy-morning',
+        label: 'Standup',
+        dates: ['2026-12-29'],
+        startTime: '09:00',
+        endTime: '09:30',
+      });
+
+      const ranges = [overnightFyi, busyMorning, legacyFyi, allDayFyi];
+      expect(evaluator.getTimedEntriesForDay(ranges, '2026-12-29')).toMatchObject([
+        {
+          startMinutes: 540,
+          endMinutes: 570,
+          allDay: false,
+          rangeIndex: 1,
+          slot: { startTime: '09:00', endTime: '09:30', rangeId: 'busy-morning' },
+        },
+      ]);
 
       const entries = evaluator.getTimedEntriesForDay(ranges, '2026-12-29', { includeFree: true });
       expect(entries).toMatchObject([
@@ -782,15 +798,22 @@ describe('RangeEvaluator', () => {
           startMinutes: 0,
           endMinutes: 90,
           allDay: false,
-          rangeIndex: 1,
+          rangeIndex: 2,
           slot: { startTime: '00:00', endTime: '01:30', duration: 90, rangeId: 'legacy-fyi' },
         },
         {
           startMinutes: 0,
           endMinutes: 1440,
           allDay: true,
-          rangeIndex: 2,
+          rangeIndex: 3,
           slot: { startTime: '00:00', endTime: '24:00', duration: 1440, rangeId: 'all-day-fyi' },
+        },
+        {
+          startMinutes: 540,
+          endMinutes: 570,
+          allDay: false,
+          rangeIndex: 1,
+          slot: { startTime: '09:00', endTime: '09:30', rangeId: 'busy-morning' },
         },
       ]);
     });

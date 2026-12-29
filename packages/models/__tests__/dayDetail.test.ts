@@ -231,4 +231,52 @@ describe('buildDayDetailModel', () => {
 
     expect(slotsByDay).toEqual([['09:00-24:00'], ['00:00-24:00'], ['00:00-10:00'], []]);
   });
+
+  it('handles exact-midnight endings, timezone-converted carry, and DST-gapped timed ranges', () => {
+    const endsAtMidnight: DateRange = {
+      id: 'midnight',
+      label: 'Late show',
+      dates: ['2026-12-28'],
+      startTime: '22:00',
+      endTime: '00:00',
+      duration: 120,
+    };
+    expect(buildDayDetailModel('2026-12-29', [endsAtMidnight], 'UTC')).toEqual({
+      timeSlots: [],
+      allDayRanges: [],
+    });
+
+    // 22:30 America/Chicago resolves to 23:30 America/New_York; 90m spills 00:00–01:00 on the next day.
+    const tzOvernight: DateRange = {
+      id: 'tz-carry',
+      label: 'Deploy window',
+      dates: ['2026-12-28'],
+      startTime: '22:30',
+      duration: 90,
+      timezone: 'America/Chicago',
+    };
+    expect(buildDayDetailModel('2026-12-29', [tzOvernight], 'America/New_York').timeSlots).toEqual([
+      {
+        startTime: '00:00',
+        endTime: '01:00',
+        duration: 60,
+        rangeId: 'tz-carry',
+        label: 'Deploy window',
+      },
+    ]);
+
+    // 02:30 does not exist on US spring-forward day; a timed range must not leak into allDayRanges.
+    const dstGap: DateRange = {
+      id: 'dst-gap',
+      label: 'Skipped job',
+      dates: ['2026-03-08'],
+      startTime: '02:30',
+      duration: 60,
+      timezone: 'America/New_York',
+    };
+    expect(buildDayDetailModel('2026-03-08', [dstGap], 'America/New_York')).toEqual({
+      timeSlots: [],
+      allDayRanges: [],
+    });
+  });
 });

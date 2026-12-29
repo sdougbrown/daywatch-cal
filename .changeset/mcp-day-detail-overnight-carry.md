@@ -1,5 +1,6 @@
 ---
+'@daywatch/cal-models': minor
 '@daywatch/mcp': patch
 ---
 
-Carry overnight and multi-day duration continuations (busy and transparent) into the MCP `day_detail` tool by delegating to `RangeEvaluator.getTimedEntriesForDay(..., { includeFree: true })`, and stop misclassifying DST-gapped timed ranges as all-day ranges.
+Allow `buildDayDetailModel` to accept a prebuilt `RangeEvaluator` and preserve `displayType` on `allDayRanges`. Delegate the MCP `day_detail` tool to `buildDayDetailModel` so overnight/multi-day continuations and DST-gap handling share one implementation across `@daywatch/cal-models` and `@daywatch/mcp`.

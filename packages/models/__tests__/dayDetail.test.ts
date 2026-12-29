@@ -1,4 +1,4 @@
-import type { DateRange } from '@daywatch/cal';
+import { RangeEvaluator, type DateRange } from '@daywatch/cal';
 import { buildDayDetailModel } from '../src/dayDetail.js';
 
 describe('buildDayDetailModel', () => {
@@ -278,5 +278,27 @@ describe('buildDayDetailModel', () => {
       timeSlots: [],
       allDayRanges: [],
     });
+  });
+
+  it('preserves displayType on all-day ranges and accepts a prebuilt RangeEvaluator', () => {
+    const evaluator = new RangeEvaluator('UTC');
+    const span: DateRange = {
+      id: 'trip',
+      label: 'Trip',
+      fromDate: '2026-03-22',
+      toDate: '2026-03-24',
+      displayType: 'span',
+    };
+
+    expect(buildDayDetailModel('2026-03-23', [span], evaluator).allDayRanges).toEqual([
+      {
+        rangeId: 'trip',
+        label: 'Trip',
+        isStart: false,
+        isEnd: false,
+        isContinuation: true,
+        displayType: 'span',
+      },
+    ]);
   });
 });

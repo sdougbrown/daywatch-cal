@@ -11,9 +11,12 @@ export interface DayDetailModel {
 export function buildDayDetailModel(
   date: string,
   ranges: DateRange[],
-  userTimezone?: string,
+  userTimezoneOrEvaluator?: string | RangeEvaluator,
 ): DayDetailModel {
-  const evaluator = new RangeEvaluator(userTimezone);
+  const evaluator =
+    userTimezoneOrEvaluator instanceof RangeEvaluator
+      ? userTimezoneOrEvaluator
+      : new RangeEvaluator(userTimezoneOrEvaluator);
 
   const timeSlots: TimeSlot[] = [];
   const allDayRanges: DayRangeInfo[] = [];
@@ -32,6 +35,7 @@ export function buildDayDetailModel(
         isStart: !prevInRange,
         isEnd: !nextInRange,
         isContinuation: prevInRange && nextInRange,
+        ...(range.displayType !== undefined ? { displayType: range.displayType } : {}),
       });
     } else {
       timeSlots.push(entry.slot);

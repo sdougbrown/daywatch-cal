@@ -204,6 +204,117 @@ describe('time utilities', () => {
         minute: 45,
       });
     });
+
+    it('converts every hour of 2026-03-08 in New York, dropping only 02:xx', () => {
+      for (let hour = 0; hour < 24; hour++) {
+        for (const minute of [0, 30]) {
+          const time = formatTime(hour, minute);
+          const result = convertTime('2026-03-08', time, 'America/New_York', 'UTC');
+          if (hour === 2) {
+            expect(result, time).toBeNull();
+          } else {
+            const offsetHours = hour < 2 ? 5 : 4;
+            expect(result, time).toBe(formatTime((hour + offsetHours) % 24, minute));
+          }
+        }
+      }
+    });
+
+    it('converts every hour of 2026-11-01 in New York, choosing the earlier repeated hour', () => {
+      for (let hour = 0; hour < 24; hour++) {
+        for (const minute of [0, 30]) {
+          const time = formatTime(hour, minute);
+          const offsetHours = hour <= 1 ? 4 : 5;
+          expect(convertTime('2026-11-01', time, 'America/New_York', 'UTC'), time).toBe(
+            formatTime((hour + offsetHours) % 24, minute),
+          );
+        }
+      }
+    });
+
+    it('converts Berlin and London across a spring-forward gap and an eastern fall-back', () => {
+      expect(convertTime('2026-03-29', '01:30', 'Europe/Berlin', 'UTC')).toBe('00:30');
+      expect(convertTime('2026-03-29', '02:30', 'Europe/Berlin', 'UTC')).toBeNull();
+      expect(convertTime('2026-10-25', '01:30', 'Europe/London', 'UTC')).toBe('00:30');
+    });
+
+    it('handles a half-hour offset timezone', () => {
+      expect(convertTime('2026-06-15', '12:00', 'Asia/Kolkata', 'UTC')).toBe('06:30');
+      expect(convertTime('2026-06-15', '12:00', 'UTC', 'Asia/Kolkata')).toBe('17:30');
+    });
+
+    it('handles Australia/Lord_Howe with its 30-minute clock change', () => {
+      // Autumn fold on 2026-04-05: 02:00 LHDT (UTC+11) falls back to 01:30 LHST
+      // (UTC+10:30), so 01:30 happens twice and the first is 14:30 UTC.
+      expect(convertTime('2026-04-05', '01:30', 'Australia/Lord_Howe', 'UTC')).toBe('14:30');
+      // Spring-forward on 2026-10-04: 02:00 LHST jumps to 02:30 LHDT, skipping
+      // 02:00..02:29; 01:30 is still LHST and 02:30 is LHDT.
+      expect(convertTime('2026-10-04', '01:30', 'Australia/Lord_Howe', 'UTC')).toBe('15:00');
+      expect(convertTime('2026-10-04', '02:15', 'Australia/Lord_Howe', 'UTC')).toBeNull();
+      expect(convertTime('2026-10-04', '02:30', 'Australia/Lord_Howe', 'UTC')).toBe('15:30');
+    });
+
+    it('builds dates across clock changes on both sides of UTC', () => {
+      expect(buildDate('2026-03-08', '03:30', 'America/New_York').toISOString()).toBe(
+        '2026-03-08T07:30:00.000Z',
+      );
+      expect(buildDate('2026-03-08', '06:30', 'America/New_York').toISOString()).toBe(
+        '2026-03-08T10:30:00.000Z',
+      );
+      expect(buildDate('2026-11-01', '01:30', 'America/New_York').toISOString()).toBe(
+        '2026-11-01T05:30:00.000Z',
+      );
+      expect(buildDate('2026-11-01', '05:30', 'America/New_York').toISOString()).toBe(
+        '2026-11-01T10:30:00.000Z',
+      );
+      expect(buildDate('2026-03-29', '01:30', 'Europe/Berlin').toISOString()).toBe(
+        '2026-03-29T00:30:00.000Z',
+      );
+      expect(buildDate('2026-03-29', '03:30', 'Europe/Berlin').toISOString()).toBe(
+        '2026-03-29T01:30:00.000Z',
+      );
+      expect(buildDate('2026-10-25', '01:30', 'Europe/London').toISOString()).toBe(
+        '2026-10-25T00:30:00.000Z',
+      );
+      expect(buildDate('2026-10-25', '02:30', 'Europe/London').toISOString()).toBe(
+        '2026-10-25T02:30:00.000Z',
+      );
+    });
+
+    it('keeps the previous Date for a wall time skipped by a clock change', () => {
+      // A skipped wall time has no instant; buildDate reads the wall time as
+      // UTC and shifts by the zone's offset at that instant.
+      expect(buildDate('2026-03-08', '02:30', 'America/New_York').toISOString()).toBe(
+        '2026-03-08T07:30:00.000Z',
+      );
+      expect(buildDate('2026-03-29', '02:30', 'Europe/Berlin').toISOString()).toBe(
+        '2026-03-29T00:30:00.000Z',
+      );
+    });
+
+    it('builds dates in a half-hour offset timezone', () => {
+      expect(buildDate('2026-06-15', '12:00', 'Asia/Kolkata').toISOString()).toBe(
+        '2026-06-15T06:30:00.000Z',
+      );
+      expect(buildDate('2026-06-15', '00:00', 'Asia/Kolkata').toISOString()).toBe(
+        '2026-06-14T18:30:00.000Z',
+      );
+    });
+
+    it('builds dates across Australia/Lord_Howe 30-minute clock changes', () => {
+      expect(buildDate('2026-04-05', '01:30', 'Australia/Lord_Howe').toISOString()).toBe(
+        '2026-04-04T14:30:00.000Z',
+      );
+      expect(buildDate('2026-04-05', '02:00', 'Australia/Lord_Howe').toISOString()).toBe(
+        '2026-04-04T15:30:00.000Z',
+      );
+      expect(buildDate('2026-10-04', '01:30', 'Australia/Lord_Howe').toISOString()).toBe(
+        '2026-10-03T15:00:00.000Z',
+      );
+      expect(buildDate('2026-10-04', '02:30', 'Australia/Lord_Howe').toISOString()).toBe(
+        '2026-10-03T15:30:00.000Z',
+      );
+    });
   });
 
   describe('getDayMinutes', () => {

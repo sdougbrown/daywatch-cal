@@ -741,6 +741,82 @@ describe('RangeEvaluator', () => {
       });
       expect(evaluator.getTimedEntriesForDay([range], '2026-03-23')).toHaveLength(0);
     });
+
+    it('getTimedEntriesForDay includes transparent ranges and their carried portions when includeFree is true', () => {
+      const overnightFyi = makeRange({
+        id: 'overnight-fyi',
+        label: 'On-call FYI',
+        dates: ['2026-12-28'],
+        startTime: '23:00',
+        duration: 120,
+        transparency: 'transparent',
+      });
+      const legacyFyi = makeRange({
+        id: 'legacy-fyi',
+        label: 'Legacy FYI',
+        dates: ['2026-12-28'],
+        startTime: '23:30',
+        duration: 120,
+        metadata: { transparent: true },
+      });
+      const allDayFyi = makeRange({
+        id: 'all-day-fyi',
+        label: 'Holiday',
+        dates: ['2026-12-29'],
+        transparency: 'transparent',
+      });
+
+      const busyMorning = makeRange({
+        id: 'busy-morning',
+        label: 'Standup',
+        dates: ['2026-12-29'],
+        startTime: '09:00',
+        endTime: '09:30',
+      });
+
+      const ranges = [overnightFyi, busyMorning, legacyFyi, allDayFyi];
+      expect(evaluator.getTimedEntriesForDay(ranges, '2026-12-29')).toMatchObject([
+        {
+          startMinutes: 540,
+          endMinutes: 570,
+          allDay: false,
+          rangeIndex: 1,
+          slot: { startTime: '09:00', endTime: '09:30', rangeId: 'busy-morning' },
+        },
+      ]);
+
+      const entries = evaluator.getTimedEntriesForDay(ranges, '2026-12-29', { includeFree: true });
+      expect(entries).toMatchObject([
+        {
+          startMinutes: 0,
+          endMinutes: 60,
+          allDay: false,
+          rangeIndex: 0,
+          slot: { startTime: '00:00', endTime: '01:00', duration: 60, rangeId: 'overnight-fyi' },
+        },
+        {
+          startMinutes: 0,
+          endMinutes: 90,
+          allDay: false,
+          rangeIndex: 2,
+          slot: { startTime: '00:00', endTime: '01:30', duration: 90, rangeId: 'legacy-fyi' },
+        },
+        {
+          startMinutes: 0,
+          endMinutes: 1440,
+          allDay: true,
+          rangeIndex: 3,
+          slot: { startTime: '00:00', endTime: '24:00', duration: 1440, rangeId: 'all-day-fyi' },
+        },
+        {
+          startMinutes: 540,
+          endMinutes: 570,
+          allDay: false,
+          rangeIndex: 1,
+          slot: { startTime: '09:00', endTime: '09:30', rangeId: 'busy-morning' },
+        },
+      ]);
+    });
   });
 
   describe('everyHour + day recurrence (AND combination)', () => {

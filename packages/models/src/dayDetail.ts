@@ -17,16 +17,12 @@ export function buildDayDetailModel(
 
   const timeSlots: TimeSlot[] = [];
   const allDayRanges: DayRangeInfo[] = [];
+  const prevDate = shiftDay(date, -1);
+  const nextDate = shiftDay(date, 1);
 
-  for (const range of ranges) {
-    if (!evaluator.isDateInRange(date, range)) continue;
-
-    const slots = evaluator.expandDay(range, date);
-    if (slots.length > 0) {
-      timeSlots.push(...slots);
-    } else {
-      const prevDate = shiftDay(date, -1);
-      const nextDate = shiftDay(date, 1);
+  for (const entry of evaluator.getTimedEntriesForDay(ranges, date, { includeFree: true })) {
+    if (entry.allDay) {
+      const range = ranges[entry.rangeIndex];
       const prevInRange = evaluator.isDateInRange(prevDate, range);
       const nextInRange = evaluator.isDateInRange(nextDate, range);
 
@@ -37,14 +33,10 @@ export function buildDayDetailModel(
         isEnd: !nextInRange,
         isContinuation: prevInRange && nextInRange,
       });
+    } else {
+      timeSlots.push(entry.slot);
     }
   }
-
-  timeSlots.sort((a, b) => {
-    const aMin = parseInt(a.startTime.split(':')[0]) * 60 + parseInt(a.startTime.split(':')[1]);
-    const bMin = parseInt(b.startTime.split(':')[0]) * 60 + parseInt(b.startTime.split(':')[1]);
-    return aMin - bMin;
-  });
 
   return { timeSlots, allDayRanges };
 }

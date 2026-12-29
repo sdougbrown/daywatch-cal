@@ -172,7 +172,8 @@ export interface TimeSlot {
  * A timed entry for a specific day — a TimeSlot with precomputed minute
  * offsets and the index of the source range in the input array.
  * Produced by RangeEvaluator.getTimedEntriesForDay(); consumed by
- * conflict/free-slot scoring. Free ('transparent') ranges are excluded.
+ * conflict/free-slot scoring and day-detail views. Free ('transparent') ranges
+ * are excluded unless `includeFree: true` is passed.
  */
 export interface TimedEntry {
   slot: TimeSlot;

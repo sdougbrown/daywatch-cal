@@ -1,0 +1,23 @@
+{
+  "description": "London fall-back: 01:30 on 2026-10-25 happens twice; the first (BST) is 00:30 UTC",
+  "userTimezone": "UTC",
+  "range": {
+    "id": "r1",
+    "label": "London fall-back 01:30",
+    "dates": ["2026-10-25"],
+    "startTime": "01:30",
+    "timezone": "Europe/London"
+  },
+  "timeSlots": [
+    {
+      "date": "2026-10-25",
+      "expected": [
+        {
+          "startTime": "00:30",
+          "endTime": null,
+          "duration": null
+        }
+      ]
+    }
+  ]
+}

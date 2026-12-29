@@ -1,0 +1,23 @@
+{
+  "description": "New York spring-forward: 03:30 EDT on 2026-03-08 exists and converts to 07:30 UTC",
+  "userTimezone": "UTC",
+  "range": {
+    "id": "r1",
+    "label": "New York spring-forward 03:30",
+    "dates": ["2026-03-08"],
+    "startTime": "03:30",
+    "timezone": "America/New_York"
+  },
+  "timeSlots": [
+    {
+      "date": "2026-03-08",
+      "expected": [
+        {
+          "startTime": "07:30",
+          "endTime": null,
+          "duration": null
+        }
+      ]
+    }
+  ]
+}

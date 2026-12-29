@@ -1,0 +1,23 @@
+{
+  "description": "New York fall-back: 05:30 EST on 2026-11-01 exists and converts to 10:30 UTC",
+  "userTimezone": "UTC",
+  "range": {
+    "id": "r1",
+    "label": "New York fall-back 05:30",
+    "dates": ["2026-11-01"],
+    "startTime": "05:30",
+    "timezone": "America/New_York"
+  },
+  "timeSlots": [
+    {
+      "date": "2026-11-01",
+      "expected": [
+        {
+          "startTime": "10:30",
+          "endTime": null,
+          "duration": null
+        }
+      ]
+    }
+  ]
+}

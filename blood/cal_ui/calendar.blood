@@ -229,10 +229,11 @@ pub fn CalendarState.focus_cursor<Msg>(s: CalendarState, id: ui.Id, config: Cale
 fn choice_id(id: ui.Id, i: u64) -> ui.Id { id.child("clip").child("choices").index(i / CHOICE_COLUMNS).child("choice${i}") }
 
 /// First of the twelve years shown with `date`. Pages line up so that today's has seven years before
-/// it and four after.
+/// it and four after, and stop at the years `cal.DateRules` accepts, 0 to 9999.
 fn first_year(date: std.time.Date, config: CalendarConfig) -> i64 {
     let from = config.today.year.to_i64() - 7
-    from + std.i64.div_floor(date.year.to_i64() - from, 12) * 12
+    let aligned = from + std.i64.div_floor(date.year.to_i64() - from, 12) * 12
+    std.num.clamp(aligned, 0, 9988)
 }
 
 /// Width in points of a calendar showing `months` months.

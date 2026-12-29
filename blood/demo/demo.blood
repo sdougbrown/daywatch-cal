@@ -70,16 +70,15 @@ priv fn range_config(s: Model) -> cal_ui.CalendarConfig {
 
 priv fn page_id() -> ui.Id { ui.key("root").child("page") }
 priv fn form_id(name: str) -> ui.Id { page_id().child("form").child(name).child("to").child("input") }
-priv fn remind_id() -> ui.Id { page_id().child("remind").child("to").child("input") }
-priv fn range_id() -> ui.Id { page_id().child("card").child("range").child("calendar") }
+fn remind_id() -> ui.Id { page_id().child("remind").child("to").child("input") }
+fn range_id() -> ui.Id { page_id().child("card").child("range").child("calendar") }
 
 pub fn draw(s: Model, mut v: ui.View<Msg>) {
     let look = cal_ui.Look { colors: theme(s.dark) }
     let t = look.colors
     let root = v.style(ui.Style { bg: .Some(t.bg) })
-    // Narrow is when two months do not fit side by side in their card.
     let range = range_config(s)
-    let narrow = v.width() < cal_ui.calendar_width(range, look) + 12.0 + WIDE_PAD * 2.0
+    let narrow = v.width() < wide_from(s, look)
     range.stacked = narrow
     v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
         if s.depart.open || s.back.open || s.remind.open { cal_ui.dismiss_layer(mut v, "away", .Dismiss) }
@@ -119,6 +118,9 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
         }
     }
 }
+
+/// Narrowest window where two months fit side by side in their card. `web/index.html` repeats it.
+fn wide_from(s: Model, look: cal_ui.Look) -> f32 { cal_ui.calendar_width(range_config(s), look) + 12.0 + WIDE_PAD * 2.0 }
 
 /// The two inputs that limit each other.
 priv fn trip_inputs(mut v: ui.View<Msg>, s: Model, look: cal_ui.Look) {

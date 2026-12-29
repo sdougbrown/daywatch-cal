@@ -58,6 +58,14 @@ pub struct Words {
     pub clear: str
     pub previous_month: str
     pub next_month: str
+    pub previous_year: str
+    pub next_year: str
+    pub previous_years: str
+    pub next_years: str
+    /// Said after the heading, which is a button that opens a choice of months and years.
+    pub choose_month: str
+    /// A month in the choice of months, given its first day.
+    pub month_name: fn(std.time.Date) -> str
     /// Heading over a month, given its first day. Keep it to one line.
     pub month: fn(std.time.Date) -> str
     /// Heading over a column of days.
@@ -81,11 +89,19 @@ pub fn Words.english() -> Words {
         is_today: "today"
         unavailable: "unavailable"
         calendar: "calendar"
+        previous_year: "Previous year"
+        next_year: "Next year"
+        previous_years: "Previous years"
+        next_years: "Next years"
+        choose_month: "choose month and year"
+        month_name: short_month
         month: month_title
         weekday: weekday_title
         spoken: spoken_date
     }
 }
+
+fn short_month(first: std.time.Date) -> str { std.time.month_short(first.month).clone() }
 
 fn month_title(first: std.time.Date) -> str { "${std.time.month_long(first.month)} ${first.year}" }
 

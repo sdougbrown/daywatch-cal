@@ -38,8 +38,8 @@ The web build needs `wasm-ld`, and finds the one in a Rust toolchain if there is
 | Arrows | Move by a day or a week, passing over dates that cannot be picked |
 | Home, End | First or last day of the week |
 | Page Up, Page Down | Previous or next month; with Shift, year |
-| Enter, Space | Pick |
-| Escape | Close |
+| Enter, Space | Pick. On the title, choose a month, then a year |
+| Escape | Close. In the choice of months or years, back to the days |
 | Tab, Shift+Tab | Leave the days. In the browser Tab still visits every day. |
 
 ## Make it yours

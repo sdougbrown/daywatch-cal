@@ -93,6 +93,7 @@ priv fn DateInput.set(mut s: DateInput, date: std.time.Date, config: CalendarCon
 /// Opens on a date that can be picked. The rules may have changed since the calendar last showed.
 priv fn DateInput.open_calendar(mut s: DateInput, config: CalendarConfig) {
     s.open = true
+    s.calendar.view = .Days
     let near = s.value(config) ?? config.rules.clamp(s.calendar.cursor)
     let found = config.rules.seek(near, 1)
     if found is .None { found = config.rules.seek(near, -1) }

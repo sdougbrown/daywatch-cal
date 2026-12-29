@@ -154,18 +154,16 @@ describe('isBlockingMsftEvent', () => {
     expect(isBlockingMsftEvent(normalMeeting)).toBe(true);
   });
 
-  it('includes free events even when the deprecated includeFree option is false', () => {
+  it('includes free events unconditionally', () => {
     expect(isBlockingMsftEvent(freeBlock)).toBe(true);
-    expect(isBlockingMsftEvent(freeBlock, { includeFree: false })).toBe(true);
   });
 
   it('keeps out of office events as blocking', () => {
     expect(isBlockingMsftEvent(oofEvent)).toBe(true);
   });
 
-  it('includes working elsewhere events even when the deprecated includeFree option is false', () => {
+  it('includes working elsewhere events unconditionally', () => {
     expect(isBlockingMsftEvent(workingElsewhere)).toBe(true);
-    expect(isBlockingMsftEvent(workingElsewhere, { includeFree: false })).toBe(true);
   });
 
   it('includes tentative events by default', () => {

@@ -63,18 +63,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('load_calendar_url', () => {
-  it('is registered in the tool list', () => {
-    const tool = TOOLS.find((candidate) => candidate.name === 'load_calendar_url');
+describe('calendar (action: load, url)', () => {
+  it('exposes url loading through the calendar tool', () => {
+    const tool = TOOLS.find((candidate) => candidate.name === 'calendar');
     expect(tool).toBeDefined();
-    expect(tool?.inputSchema.required).toEqual(['url']);
+    expect(tool?.inputSchema.required).toEqual(['action']);
+    expect(tool?.inputSchema.properties?.url).toBeDefined();
   });
 
   it('fetches an https feed and loads it into the session', async () => {
     const fetchMock = stubFetch(icsResponse(ICS_TEXT));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.incident.io/v2/schedule_feeds/feed.ics',
       id: 'rotation',
       ...FEED_WINDOW,
@@ -103,7 +105,8 @@ describe('load_calendar_url', () => {
     const fetchMock = stubFetch(icsResponse(ICS_TEXT));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'webcal://rota.example.com/feed.ics',
       ...FEED_WINDOW,
     });
@@ -117,7 +120,8 @@ describe('load_calendar_url', () => {
     const fetchMock = stubFetch(icsResponse(ICS_TEXT));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: ' webcal://rota.example.com/feed.ics ',
       ...FEED_WINDOW,
     });
@@ -139,7 +143,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse(ics));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -170,7 +175,8 @@ describe('load_calendar_url', () => {
     const fetchMock = stubFetch();
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'http://rota.example.com/feed.ics',
     });
 
@@ -187,7 +193,11 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse(ICS_TEXT));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', { url, ...FEED_WINDOW });
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
+      url,
+      ...FEED_WINDOW,
+    });
 
     expect(result.isError).toBeUndefined();
   });
@@ -196,7 +206,8 @@ describe('load_calendar_url', () => {
     const fetchMock = stubFetch();
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'file:///etc/passwd',
     });
 
@@ -209,7 +220,7 @@ describe('load_calendar_url', () => {
     stubFetch();
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', { url: 'not a url' });
+    const result = await handleToolCall(session, 'calendar', { action: 'load', url: 'not a url' });
 
     expect(result.isError).toBe(true);
     expect(getTextContent(result)).toContain('not a valid URL');
@@ -219,7 +230,8 @@ describe('load_calendar_url', () => {
     stubFetch();
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
       window_from: '2026-06-01',
     });
@@ -232,7 +244,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse('denied', { status: 403 }));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.incident.io/v2/schedule_feeds/supersecrettoken12345.ics?token=alsosecret',
     });
 
@@ -248,7 +261,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse('unauthorized', { status: 401 }));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -262,7 +276,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse('missing', { status: 404 }));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -283,7 +298,8 @@ describe('load_calendar_url', () => {
     );
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
       ...FEED_WINDOW,
     });
@@ -308,7 +324,8 @@ describe('load_calendar_url', () => {
     );
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.incident.io/v2/schedule_feeds/supersecrettoken12345.ics',
     });
 
@@ -336,7 +353,8 @@ describe('load_calendar_url', () => {
     );
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -349,7 +367,8 @@ describe('load_calendar_url', () => {
     stubFetch(new Response(null, { status: 301 }));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -361,7 +380,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse(ICS_TEXT));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
       timezone: 'America/Chicago',
       ...FEED_WINDOW,
@@ -375,7 +395,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse(''));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -387,7 +408,8 @@ describe('load_calendar_url', () => {
     stubFetch(new Response(null, { status: 200 }));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -403,7 +425,8 @@ describe('load_calendar_url', () => {
     );
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -417,7 +440,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse('<html><body>Sign in</body></html>', { contentType: 'text/html' }));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -429,7 +453,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse('{"events": []}', { contentType: 'application/json' }));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -441,7 +466,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse(ICS_TEXT, { contentType: 'application/octet-stream' }));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
       ...FEED_WINDOW,
     });
@@ -454,7 +480,8 @@ describe('load_calendar_url', () => {
     stubFetch(new DOMException('The operation timed out.', 'TimeoutError'));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -466,7 +493,8 @@ describe('load_calendar_url', () => {
     stubFetch(new DOMException('This operation was aborted.', 'AbortError'));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -484,7 +512,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse(stream));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -506,7 +535,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse(stream));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.incident.io/v2/schedule_feeds/supersecrettoken12345.ics?token=alsosecret',
     });
 
@@ -524,7 +554,8 @@ describe('load_calendar_url', () => {
     stubFetch(networkError);
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.incident.io/v2/schedule_feeds/supersecrettoken12345.ics?token=alsosecret',
     });
 
@@ -540,7 +571,8 @@ describe('load_calendar_url', () => {
     stubFetch(new TypeError('Network request failed'));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -559,7 +591,8 @@ describe('load_calendar_url', () => {
     stubFetch(networkError);
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 
@@ -582,7 +615,8 @@ describe('load_calendar_url', () => {
     stubFetch(icsResponse(stream));
     const session = new CalendarSession('UTC');
 
-    const result = await handleToolCall(session, 'load_calendar_url', {
+    const result = await handleToolCall(session, 'calendar', {
+      action: 'load',
       url: 'https://rota.example.com/feed.ics',
     });
 

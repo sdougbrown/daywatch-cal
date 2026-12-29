@@ -22,8 +22,11 @@
   "dependencies": {
     "@daywatch/cal": "workspace:^",
     "@daywatch/cal-models": "workspace:^",
+    "@daywatch/cal-rules": "workspace:^",
     "@daywatch/ical": "workspace:^",
-    "@modelcontextprotocol/sdk": "^1.27.1"
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "@umpire/core": "^1.1.1",
+    "@umpire/write": "^1.2.0"
   },
   "devDependencies": {
     "vitest": "^4.1.5"

@@ -199,9 +199,8 @@ describe('isBlockingEvent', () => {
     expect(isBlockingEvent({ ...workingLocation, transparency: undefined })).toBe(false);
   });
 
-  it('includes transparent events even when the deprecated includeTransparent option is false', () => {
+  it('includes transparent events unconditionally', () => {
     expect(isBlockingEvent(transparentAllDay)).toBe(true);
-    expect(isBlockingEvent(transparentAllDay, { includeTransparent: false })).toBe(true);
   });
 
   it('includes tentative events by default', () => {

@@ -600,7 +600,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@daywatch/cal-rules@workspace:packages/cal-rules":
+"@daywatch/cal-rules@workspace:^, @daywatch/cal-rules@workspace:packages/cal-rules":
   version: 0.0.0-use.local
   resolution: "@daywatch/cal-rules@workspace:packages/cal-rules"
   dependencies:
@@ -651,8 +651,11 @@ __metadata:
   dependencies:
     "@daywatch/cal": "workspace:^"
     "@daywatch/cal-models": "workspace:^"
+    "@daywatch/cal-rules": "workspace:^"
     "@daywatch/ical": "workspace:^"
     "@modelcontextprotocol/sdk": "npm:^1.27.1"
+    "@umpire/core": "npm:^1.1.1"
+    "@umpire/write": "npm:^1.2.0"
     vitest: "npm:^4.1.5"
   bin:
     daywatch-mcp: ./dist/index.js
@@ -1870,6 +1873,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@umpire/core@npm:^1.1.0, @umpire/core@npm:^1.1.1":
+  version: 1.1.1
+  resolution: "@umpire/core@npm:1.1.1"
+  checksum: 10c0/194450d2a93dc76bb855a81d3ee333835e9b7c25a58047095a3d7609e1e538c5dbe506594eb84d6447f03fdf39cae31c53ab6ccb4b05547fd3577e31d0f78eeb
+  languageName: node
+  linkType: hard
+
 "@umpire/eslint-plugin@npm:^1.0.1":
   version: 1.0.1
   resolution: "@umpire/eslint-plugin@npm:1.0.1"
@@ -1879,6 +1889,15 @@ __metadata:
     eslint:
       optional: true
   checksum: 10c0/7e33ac38d813bf45c27259f1540a02d3c91b24d014657e9db490b182a3a63a64c1c8392e375817dfc23eaf85afedc3d1b7d72d41d60af75d5752cd0d692449e7
+  languageName: node
+  linkType: hard
+
+"@umpire/write@npm:^1.2.0":
+  version: 1.2.0
+  resolution: "@umpire/write@npm:1.2.0"
+  dependencies:
+    "@umpire/core": "npm:^1.1.0"
+  checksum: 10c0/b07796fbdb79fbf5d3fea5b9db769adafabe4db0ed13a774512449770cbda4726e72fb08b40ca1510ecbcf34cca676136e0cd5bedc251b33647b3d5792192c08
   languageName: node
   linkType: hard
 

@@ -996,10 +996,13 @@ export class RangeEvaluator {
       return allDays.filter((day) => !this.isDateExcluded(day, compiled));
     }
 
-    // Explicit dates — just filter to the window
+    // Explicit dates — filter to the window and drop excluded days
     if (compiled.dates) {
       return compiled.dates.filter(
-        (d) => compareDates(d, effectiveFrom) >= 0 && compareDates(d, effectiveTo) <= 0,
+        (d) =>
+          compareDates(d, effectiveFrom) >= 0 &&
+          compareDates(d, effectiveTo) <= 0 &&
+          !this.isDateExcluded(d, compiled),
       );
     }
 

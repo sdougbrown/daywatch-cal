@@ -287,7 +287,7 @@ export function rangeOverlapsDateFilter(range: DateRange, from?: string, to?: st
   return true;
 }
 
-function hasRecurrencePattern(range: DateRange): boolean {
+export function hasRecurrencePattern(range: DateRange): boolean {
   return Boolean(
     range.everyWeekday?.length ||
     range.everyDate?.length ||

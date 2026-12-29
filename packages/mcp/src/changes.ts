@@ -1,5 +1,4 @@
 import {
-  getActiveWeekInterval,
   minutesToTime,
   scoreSchedule,
   timeToMinutes,
@@ -23,7 +22,13 @@ import {
   isoDateField,
   nonEmptyStringField,
 } from './dispatch.js';
-import { dayDiff, getRangeDateWindow, parseDateArgument, shiftDay } from './inventory.js';
+import {
+  dayDiff,
+  getRangeDateWindow,
+  hasRecurrencePattern,
+  parseDateArgument,
+  shiftDay,
+} from './inventory.js';
 import { cloneCalendarsMap, type LoadedCalendar } from './state.js';
 
 export interface ProposedChangeUpdates {
@@ -262,17 +267,8 @@ export function parseProposedChanges(raw: unknown): ProposedChange[] {
   });
 }
 
-function hasDayRecurrence(range: DateRange): boolean {
-  return Boolean(
-    range.everyWeekday?.length ||
-    range.everyDate?.length ||
-    range.everyMonth?.length ||
-    getActiveWeekInterval(range) !== undefined,
-  );
-}
-
 function applyDateShift(range: DateRange, date: string): DateRange {
-  if (hasDayRecurrence(range)) {
+  if (hasRecurrencePattern(range)) {
     throw new Error(
       `Range "${range.id}" is recurring; update "from_date"/"to_date" instead of "date".`,
     );

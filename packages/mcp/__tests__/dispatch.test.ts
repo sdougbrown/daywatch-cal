@@ -713,4 +713,184 @@ describe('MCP action schemas and Umpire dispatch', () => {
 
     expect(() => parseDateArgument('2026-4-1')).toThrow('Invalid ISO date');
   });
+
+  it('rejects every invalid change/move guard combination and leaves session unmutated', async () => {
+    const initialRanges: DateRange[] = [
+      {
+        id: 'single',
+        label: 'Standup',
+        dates: ['2026-04-01'],
+        startTime: '09:00',
+        endTime: '09:30',
+      },
+      {
+        id: 'multi',
+        label: 'Two-Day Review',
+        dates: ['2026-04-01', '2026-04-03'],
+        startTime: '10:00',
+        endTime: '11:00',
+      },
+      {
+        id: 'weekly',
+        label: 'Weekly Sync',
+        everyWeekday: [1],
+        fromDate: '2026-04-01',
+        startTime: '11:00',
+        endTime: '11:30',
+      },
+      {
+        id: 'hourly',
+        label: 'Hourly Check',
+        everyHour: [9, 13, 17],
+        duration: 15,
+      },
+    ];
+
+    const session = new CalendarSession('UTC');
+    session.loadCalendar('work', structuredClone(initialRanges), 'ranges');
+
+    const cases: Array<{ name: string; change: Record<string, unknown>; expectedError: string }> = [
+      {
+        name: 'end_time equal to start_time',
+        change: {
+          action: 'move',
+          range_id: 'single',
+          updates: { start_time: '09:00', end_time: '09:00' },
+          reason: 'zero length',
+        },
+        expectedError: '"updates.end_time" must be different from "start_time"',
+      },
+      {
+        name: 'end_time equal to start_time with duration',
+        change: {
+          action: 'move',
+          range_id: 'single',
+          updates: { start_time: '09:00', end_time: '09:00', duration: 60 },
+          reason: 'zero length with duration',
+        },
+        expectedError: '"updates.end_time" must be different from "start_time"',
+      },
+      {
+        name: 'end_time and duration disagree',
+        change: {
+          action: 'move',
+          range_id: 'single',
+          updates: { start_time: '09:00', end_time: '10:00', duration: 90 },
+          reason: 'conflicting duration',
+        },
+        expectedError: 'conflicts with "updates.duration"',
+      },
+      {
+        name: 'date update on weekly recurring range',
+        change: {
+          action: 'move',
+          range_id: 'weekly',
+          updates: { date: '2026-04-06' },
+          reason: 'shift recurring',
+        },
+        expectedError: 'is recurring',
+      },
+      {
+        name: 'date update on everyHour recurring range',
+        change: {
+          action: 'move',
+          range_id: 'hourly',
+          updates: { date: '2026-04-06' },
+          reason: 'shift hourly',
+        },
+        expectedError: 'is recurring',
+      },
+      {
+        name: 'date update on multi-date explicit range',
+        change: {
+          action: 'move',
+          range_id: 'multi',
+          updates: { date: '2026-04-06' },
+          reason: 'shift multi-date',
+        },
+        expectedError: 'multiple explicit dates',
+      },
+      {
+        name: 'explicit-dates range with only from_date',
+        change: {
+          action: 'move',
+          range_id: 'single',
+          updates: { from_date: '2026-04-02' },
+          reason: 'one-sided bound',
+        },
+        expectedError: 'provide both "from_date" and "to_date"',
+      },
+      {
+        name: 'explicit-dates range with only to_date',
+        change: {
+          action: 'move',
+          range_id: 'single',
+          updates: { to_date: '2026-04-05' },
+          reason: 'one-sided bound',
+        },
+        expectedError: 'provide both "from_date" and "to_date"',
+      },
+      {
+        name: 'updates.date combined with updates.from_date',
+        change: {
+          action: 'move',
+          range_id: 'single',
+          updates: { date: '2026-04-02', from_date: '2026-04-02' },
+          reason: 'conflicting date fields',
+        },
+        expectedError: 'Use either "updates.date" or "updates.from_date"/"updates.to_date"',
+      },
+      {
+        name: 'updates.to_date before updates.from_date',
+        change: {
+          action: 'move',
+          range_id: 'single',
+          updates: { from_date: '2026-04-05', to_date: '2026-04-02' },
+          reason: 'inverted bounds',
+        },
+        expectedError: '"updates.to_date" must be on or after "updates.from_date"',
+      },
+      {
+        name: 'add change with range_id (enabledWhen)',
+        change: {
+          action: 'add',
+          range_id: 'single',
+          new_range: { id: 'extra', label: 'Extra', dates: ['2026-04-02'] },
+          reason: 'invalid range_id on add',
+        },
+        expectedError: '"range_id" is only valid for "move" and "remove" changes',
+      },
+      {
+        name: 'remove change with updates (enabledWhen)',
+        change: {
+          action: 'remove',
+          range_id: 'single',
+          updates: { start_time: '10:00' },
+          reason: 'invalid updates on remove',
+        },
+        expectedError: '"updates" is only valid for "move" changes',
+      },
+      {
+        name: 'move change with new_range (enabledWhen)',
+        change: {
+          action: 'move',
+          range_id: 'single',
+          updates: { start_time: '10:00' },
+          new_range: { id: 'extra', label: 'Extra', dates: ['2026-04-02'] },
+          reason: 'invalid new_range on move',
+        },
+        expectedError: '"new_range" is only valid for "add" changes',
+      },
+    ];
+
+    for (const testCase of cases) {
+      const result = await handleToolCall(session, 'changes', {
+        action: 'apply',
+        changes: [testCase.change],
+      });
+      expect(result.isError, testCase.name).toBe(true);
+      expect(getText(result), testCase.name).toContain(testCase.expectedError);
+      expect(session.getAllRanges(['work']), testCase.name).toEqual(initialRanges);
+    }
+  });
 });

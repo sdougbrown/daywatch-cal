@@ -1,0 +1,26 @@
+namespace demo.demo_tests
+
+/// Height `web/index.html` gives the stacked page.
+const STACKED_H: f32 = 1120.0
+
+test "the page's breakpoint and height match where and how tall the demo stacks" {
+    let s = demo.Model.new(std.time.parse_date("2026-12-28")?)
+    let wide_from = demo.wide_from(s, cal_ui.Look { colors: ui.Theme.light() })
+    provide { std.sys.Host } {
+        let html = std.sys.Fs.read_text("web/index.html")?
+        assert html.contains("(max-width: ${wide_from.to_u64() - 1}px) { #surface { height: ${STACKED_H.to_u64()}px;")
+    }
+    let w = ui.Scene.open<demo.Msg>(512, wide_from - 1.0, STACKED_H)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, demo.draw)
+    let .Some(last) = w.rect_of(demo.remind_id()) else { assert false; return }
+    assert last.y + last.h <= STACKED_H
+    // Two months are one above the other, and side by side a point wider.
+    let .Some(stacked) = w.rect_of(demo.range_id()) else { assert false; return }
+    let wide = ui.Scene.open<demo.Msg>(512, wide_from, STACKED_H)
+    wide.prefer(.Instant)
+    let _ = wide.step_with(s, mut sh, ui.OutlineText {}, demo.draw)
+    let .Some(side) = wide.rect_of(demo.range_id()) else { assert false; return }
+    assert side.w > stacked.w
+}

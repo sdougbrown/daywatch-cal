@@ -152,7 +152,7 @@ const CHANGE_SCHEMA_PROPERTIES: Record<keyof typeof changeFields, Record<string,
   calendar_id: {
     type: 'string',
     description:
-      '(move / remove) Optional calendar id to narrow a shared UID; when omitted, applies to all matching calendars. (add) Target calendar id.',
+      '(move / remove) Optional calendar id to narrow a shared UID; when omitted, applies to all matching calendars. (add) Target calendar id (required when calendars are loaded; defaults to "proposals" on an empty session; created if not yet loaded).',
   },
   updates: {
     type: 'object',
@@ -500,10 +500,15 @@ export function applyChangesToCalendars(
         const addedWindow = getRangeDateWindow(change.new_range!);
         if (addedWindow) windows.push(addedWindow);
 
-        const targetId =
-          change.calendar_id ??
-          (calendars.keys().next().value as string | undefined) ??
-          'proposals';
+        let targetId = change.calendar_id;
+        if (targetId === undefined) {
+          if (calendars.size > 0) {
+            throw new Error(
+              `"calendar_id" is required for "add" changes when calendars are loaded. Loaded calendars: ${[...calendars.keys()].join(', ')}.`,
+            );
+          }
+          targetId = 'proposals';
+        }
         const existing = calendars.get(targetId);
         if (existing) {
           existing.ranges.push(structuredClone(change.new_range!));

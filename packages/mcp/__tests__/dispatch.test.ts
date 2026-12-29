@@ -881,6 +881,15 @@ describe('MCP action schemas and Umpire dispatch', () => {
         },
         expectedError: '"new_range" is only valid for "add" changes',
       },
+      {
+        name: 'add change missing calendar_id while calendars are loaded',
+        change: {
+          action: 'add',
+          new_range: { id: 'extra', label: 'Extra', dates: ['2026-04-02'] },
+          reason: 'missing target calendar',
+        },
+        expectedError: '"calendar_id" is required for "add" changes when calendars are loaded',
+      },
     ];
 
     for (const testCase of cases) {
@@ -892,5 +901,29 @@ describe('MCP action schemas and Umpire dispatch', () => {
       expect(getText(result), testCase.name).toContain(testCase.expectedError);
       expect(session.getAllRanges(['work']), testCase.name).toEqual(initialRanges);
     }
+
+    // Empty session add without calendar_id routes to the documented "proposals" calendar.
+    const emptySession = new CalendarSession('UTC');
+    const emptyAdd = await handleToolCall(emptySession, 'changes', {
+      action: 'apply',
+      changes: [
+        {
+          action: 'add',
+          new_range: {
+            id: 'draft',
+            label: 'Draft',
+            dates: ['2026-04-02'],
+            startTime: '10:00',
+            endTime: '11:00',
+          },
+          reason: 'Cold draft',
+        },
+      ],
+    });
+    expect(emptyAdd.isError).toBeUndefined();
+    const listed = await handleToolCall(emptySession, 'inspect', { action: 'calendars' });
+    expect(
+      parseJson<{ calendars: Array<{ id: string }> }>(listed).calendars.map((c) => c.id),
+    ).toEqual(['proposals']);
   });
 });

@@ -130,9 +130,18 @@ pub fn CalendarState.on<Msg>(mut s: CalendarState, msg: CalendarMsg, config: Cal
         .Zoom(month) => {
             // With several months showing, the choice is about the one whose heading was pressed.
             let away = month_number(month) - month_number(s.cursor)
-            if away != 0 && config.rules.in_month(std.time.add_months(s.cursor, away)) is .Some(date) { s.cursor = date }
-            s.view = match s.view { .Days => .Months, .Months => .Years, .Years => .Days }
-            s.focus_cursor(id, config, mut cmds)
+            if away != 0 { s.cursor = config.rules.in_month(std.time.add_months(s.cursor, away)) ?? cal.month_start(month) }
+            match s.view {
+                .Days => s.view = .Months
+                .Months => s.view = .Years
+                .Years => s.back_to_days(config)
+            }
+            // The pressed heading may be gone, so the one that is always there takes over.
+            if s.can_focus(config) {
+                s.focus_cursor(id, config, mut cmds)
+            } else {
+                cmds.focus(id.child("head").child("title0").child("open"))
+            }
         }
         .Jump(first) => {
             s.jump(first, config)
@@ -143,11 +152,17 @@ pub fn CalendarState.on<Msg>(mut s: CalendarState, msg: CalendarMsg, config: Cal
             s.focus_cursor(id, config, mut cmds)
         }
         .BackToDays => {
-            s.view = .Days
+            s.back_to_days(config)
             s.focus_cursor(id, config, mut cmds)
         }
         .LeaveDays { back } => cmds.focus(if back { id.child("head").child("next") } else { config.after })
     }
+}
+
+/// Shows the days, with the cursor on one that can be picked if there is any nearby.
+priv fn CalendarState.back_to_days(mut s: CalendarState, config: CalendarConfig) {
+    s.view = .Days
+    if config.rules.near(s.cursor) is .Some(date) { s.move_cursor(date, config.months) }
 }
 
 /// Months from one page to the next.

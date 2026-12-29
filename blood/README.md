@@ -5,10 +5,18 @@ Calendar logic and date controls in [Blood](https://github.com/anomalyco/blood).
 | Package | Holds |
 |---|---|
 | `cal` | Month grids, range selection and date limits. No clock, I/O or UI. |
+| `cal_events` | Events that repeat: which days they fall on, conflicts, free time and schedule scores, across time zones. |
 | `cal_ui` | `date_input`, a typed field with a calendar that opens below or above it, and `calendar`, for one or more months. |
 | `demo` | A trip form that uses both. |
 
-`cal` covers the month grid and date selection from the TypeScript packages. Recurrence, time zones, conflicts and free slots are not ported.
+Between them, `cal` and `cal_events` cover the TypeScript core except spans, timelines and the year grid. Events differ in four ways:
+
+- **Empty lists:** no weekdays, days of the month or months means any day, and no listed dates means none. TypeScript does the opposite.
+- **Daylight saving:** only the hour the clocks skip has no events.
+- **Midnight:** in an event with a time zone, an end at midnight is the end of that day. In TypeScript the event takes up no time.
+- **Excluded days:** `days_between` leaves them out of a listed set of dates too.
+
+As in TypeScript, an event keeps the date it was written for when its time is shown in another zone.
 
 ## Run it
 
@@ -62,7 +70,7 @@ The calendar keeps the clicks, keys, focus and names, so a custom day only paint
 
 ## Conformance fixtures
 
-The `cal` tests run `month_grid`, `month_shift` and `date_selection` from [`conformance/fixtures`](../conformance/fixtures), as the TypeScript packages do.
+The `cal` and `cal_events` tests run every folder of [`conformance/fixtures`](../conformance/fixtures), as the TypeScript packages do.
 
 ## Web host patches
 

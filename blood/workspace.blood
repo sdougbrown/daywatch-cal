@@ -1,4 +1,4 @@
 Workspace {
-    members: ["cal", "cal_ui", "demo"]
+    members: ["cal", "cal_ui", "cal_events", "demo"]
     toolchain: "0.0.26"
 }

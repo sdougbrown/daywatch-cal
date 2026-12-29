@@ -117,7 +117,10 @@ pub fn DateInput.on<Msg>(mut s: DateInput, move msg: DateInputMsg, config: Calen
         .Typed(text) => {
             s.text = move text
             s.settled = false
-            if s.value(config) is .Some(date) { s.calendar.show(date, config.months) }
+            if s.value(config) is .Some(date) {
+                s.calendar.show(date, config.months)
+                s.calendar.view = .Days
+            }
         }
         .Settle => s.settled = true
         .Toggle => if s.open { s.open = false } else { s.open_calendar(config) }

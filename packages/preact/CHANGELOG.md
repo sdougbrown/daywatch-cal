@@ -1,5 +1,19 @@
 # @daywatch/cal-preact
 
+## 0.4.0
+
+### Minor Changes
+
+- 7379794: Add `getDayMinutes` to compute an interval's start and end minutes on a calendar day in an IANA timezone, falling back to elapsed time when the autumn DST clock change repeats an hour. Update `computeEventPositions` and `TimelineGrid` (plus `buildTimelineModel` and the React/Preact timeline hooks) to use it and accept an optional timezone instead of relying on the host's local clock.
+
+### Patch Changes
+
+- Updated dependencies [7379794]
+- Updated dependencies [e51343e]
+- Updated dependencies [6452113]
+  - @daywatch/cal@0.5.0
+  - @daywatch/cal-models@0.4.0
+
 ## 0.3.1
 
 ### Patch Changes

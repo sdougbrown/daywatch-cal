@@ -1,5 +1,16 @@
 # @daywatch/cal
 
+## 0.5.0
+
+### Minor Changes
+
+- 7379794: Add `getDayMinutes` to compute an interval's start and end minutes on a calendar day in an IANA timezone, falling back to elapsed time when the autumn DST clock change repeats an hour. Update `computeEventPositions` and `TimelineGrid` (plus `buildTimelineModel` and the React/Preact timeline hooks) to use it and accept an optional timezone instead of relying on the host's local clock.
+
+### Patch Changes
+
+- e51343e: Resolve daylight-saving wall times from the offsets bracketing the instant so events near a clock change are kept and `buildDate` returns the right instant, choosing the earlier occurrence for a repeated hour. Drop `exceptDates` and `exceptBetween` days when expanding a range with an explicit `dates` list.
+- 6452113: Count the hours an overnight or multi-day event runs past midnight. `findConflicts`, `findFreeSlots`, `findNextFreeSlot`, `scoreSchedule`, and `isInRange` used to see such an event only on the day it began. Repeating overnight events with both `endTime` and `duration`, as calendar imports emit them, no longer count as zero-length. An overlap that runs past midnight ends at `24:00` on the first day, and the next day reports the rest.
+
 ## 0.4.0
 
 ### Minor Changes

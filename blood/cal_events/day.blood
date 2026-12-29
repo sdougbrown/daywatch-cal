@@ -1,0 +1,251 @@
+/// A day with events on it: what is on, what clashes and what is free.
+namespace cal_events
+
+/// Furthest back to look for an event that is still running.
+priv const CARRY_DAYS: u64 = 366
+
+/// One time an event happens on a day, in the viewer's zone.
+@derive(Copy, Eq, Show)
+pub struct Slot {
+    pub start: u64
+    /// Past 1440 when it runs into later days. `.None` for a moment. Before `start` when the
+    /// window was written backward, or its end is past midnight for the viewer. It takes up no time.
+    pub end: Option<u64>
+}
+
+/// Part of a day an event takes up.
+@derive(Copy, Eq, Show)
+pub struct Entry {
+    /// Index of the event in the list given.
+    pub event: u64
+    pub start: u64
+    /// Past 1440 when it runs into later days. The same as `start` for anything that takes no time.
+    pub end: u64
+    pub all_day: bool
+}
+
+/// Two events that overlap, by index, the earlier first.
+@derive(Copy, Eq, Show)
+pub struct Conflict {
+    pub a: u64
+    pub b: u64
+    pub start: u64
+    pub end: u64
+}
+
+/// Time with nothing on.
+@derive(Copy, Eq, Show)
+pub struct Gap {
+    pub start: u64
+    pub end: u64
+}
+
+/// The part of a day that counts.
+@derive(Copy, Eq, Show)
+pub struct Hours {
+    pub start: u64 = 0
+    pub end: u64 = DAY
+}
+
+/// `minutes` as `HH:MM`. Midnight at the end of a day is `24:00`.
+pub fn format_minutes(minutes: u64) -> str {
+    let hour = minutes / 60
+    let minute = minutes % 60
+    "${if hour < 10 { "0" } else { "" }}${hour}:${if minute < 10 { "0" } else { "" }}${minute}"
+}
+
+/// `minutes` on `date` in `zone`, as the time of day where `viewer` is. `.None` when the clocks skip
+/// it, or it is not a time of day. A time that happens twice is the first.
+///
+/// The date does not follow: an event stays on the day it was written for.
+priv fn seen_from(viewer: time.TimeZone, zone: Option<time.TimeZone>, date: std.time.Date, minutes: u64) -> Option<u64> {
+    let .Some(there) = zone else { return .Some(minutes) }
+    if minutes >= DAY { return .None }
+    let local = std.time.days_from_civil(date) * 86400 + minutes.to_i64() * 60
+    let offset = match there.resolve_local(local) {
+        .Unique(at) => at.offset_secs
+        .Ambiguous { earlier, .. } => earlier.offset_secs
+        .Gap { .. } => return .None
+    }
+    let utc = local - offset.to_i64()
+    let here = utc + viewer.offset_at(utc).offset_secs.to_i64()
+    let of_day = std.i64.div_floor(here, 60) - std.i64.div_floor(here, 86400) * DAY.to_i64()
+    .Some(of_day.to_u64())
+}
+
+/// [[seen_from]] for the end of an event. Midnight is the end of the day, not its start.
+priv fn end_seen_from(viewer: time.TimeZone, zone: Option<time.TimeZone>, date: std.time.Date, end: Option<u64>) -> Option<u64> {
+    let .Some(minutes) = end else { return .None }
+    if zone is .None { return end }
+    let .Some(last) = seen_from(viewer, zone, date, if minutes == DAY { DAY - 1 } else { minutes }) else { return .None }
+    if minutes == DAY { return .Some(last + 1) }
+    .Some(if last == 0 { DAY } else { last })
+}
+
+/// `minutes`, unless there are none.
+priv fn some_time(minutes: Option<u64>) -> Option<u64> { if minutes is .Some(n) && n > 0 { .Some(n) } else { .None } }
+
+/// Whether the event is one block from its first day to its last, given its start on the day in question.
+priv fn DateRange.is_one_block(r: DateRange, start: u64) -> bool {
+    let .Once { minutes: .Some(minutes), .. } = r.times else { return false }
+    let .Some(from) = r.from else { return false }
+    let .Some(to) = r.to else { return false }
+    r.days is .Every && from != to && start + minutes > DAY
+}
+
+/// Every time `r` starts on `date`, in order. Empty for an all-day event, and on a day `r` is not on.
+pub fn DateRange.slots(r: DateRange, date: std.time.Date, viewer: time.TimeZone) -> Vec<Slot> {
+    let slots: Vec<Slot> = []
+    if !r.is_on(date) { return slots }
+    match r.times {
+        .AllDay => {}
+        .Hours { hours, minutes } => {
+            for hour in hours {
+                if seen_from(viewer, r.zone, date, hour * 60) is .Some(start) { slots.push(slot_for(start, minutes)) }
+            }
+            slots.sort_by { a, b => a.start.cmp(b.start) }
+        }
+        .Once { start, end, minutes } => {
+            let .Some(at) = seen_from(viewer, r.zone, date, start) else { return slots }
+            let until = end_seen_from(viewer, r.zone, date, end)
+            if r.is_one_block(at) {
+                let last = r.to == .Some(date)
+                slots.push(Slot {
+                    start: if r.from == .Some(date) { at } else { 0 }
+                    end: .Some(if last { until ?? DAY } else { DAY })
+                })
+                return slots
+            }
+            // Past midnight `end` is only a clock time on some later day, so the length decides.
+            let long = some_time(minutes) is .Some(n) && at + n >= DAY
+            slots.push(if until is .Some(_) && !long { Slot { start: at, end: until } } else { slot_for(at, minutes) })
+        }
+        .Repeating { start, end, every, minutes } => {
+            if every == 0 { return slots }
+            let .Some(at) = seen_from(viewer, r.zone, date, start) else { return slots }
+            let until = end_seen_from(viewer, r.zone, date, end)
+            let stop = until ?? DAY
+            while at < stop {
+                slots.push(slot_for(at, minutes))
+                at += every
+            }
+        }
+    }
+    slots
+}
+
+priv fn slot_for(start: u64, minutes: Option<u64>) -> Slot {
+    Slot { start, end: if some_time(minutes) is .Some(n) { .Some(start + n) } else { .None } }
+}
+
+/// Where each time `r` began before `date` and still runs on it ends, at most 1440.
+priv fn DateRange.carried(r: DateRange, date: std.time.Date, viewer: time.TimeZone) -> Vec<u64> {
+    let ends: Vec<u64> = []
+    let length: Option<u64> = match r.times {
+        .AllDay => .None
+        .Hours { minutes, .. } => minutes
+        .Once { minutes, .. } => minutes
+        .Repeating { minutes, .. } => minutes
+    }
+    let minutes = length ?? 0
+    for back in 1..=CARRY_DAYS {
+        let offset = back * DAY
+        // Even a 23:59 start would have ended by now.
+        if DAY - 1 + minutes <= offset { break }
+        let .Some(began) = std.time.add_days_checked(date, -back.to_i64()) else { break }
+        for slot in r.slots(began, viewer) {
+            let end = slot.end ?? slot.start
+            if end > offset { ends.push(std.num.min(end - offset, DAY)) }
+        }
+    }
+    ends
+}
+
+/// Whether the event is on at `minutes` on `date`. It is not on at the minute it ends.
+pub fn DateRange.is_at(r: DateRange, date: std.time.Date, minutes: u64, viewer: time.TimeZone) -> bool {
+    if r.times is .AllDay { return r.is_on(date) }
+    for slot in r.slots(date, viewer) {
+        let end = slot.end ?? slot.start + 1
+        if minutes >= slot.start && minutes < end { return true }
+    }
+    for end in r.carried(date, viewer) {
+        if minutes < end { return true }
+    }
+    false
+}
+
+/// What the busy events in `events` take up on `date`, by start and then end. An event still running
+/// from an earlier day starts at 0.
+pub fn day_entries(events: [DateRange], date: std.time.Date, viewer: time.TimeZone) -> Vec<Entry> {
+    let entries: Vec<Entry> = []
+    for i in 0..events.len() {
+        if !events[i].busy { continue }
+        if events[i].times is .AllDay {
+            if events[i].is_on(date) { entries.push(Entry { event: i, start: 0, end: DAY, all_day: true }) }
+            continue
+        }
+        for slot in events[i].slots(date, viewer) {
+            entries.push(Entry { event: i, start: slot.start, end: std.num.max(slot.end ?? slot.start, slot.start), all_day: false })
+        }
+        for end in events[i].carried(date, viewer) {
+            entries.push(Entry { event: i, start: 0, end, all_day: false })
+        }
+    }
+    entries.sort_by { a, b => if a.start == b.start { a.end.cmp(b.end) } else { a.start.cmp(b.start) } }
+    entries
+}
+
+/// Where two events overlap on `date`. Each pair is reported once, at its first overlap. An overlap
+/// that runs past midnight stops there, and the next day has the rest.
+pub fn conflicts(events: [DateRange], date: std.time.Date, viewer: time.TimeZone) -> Vec<Conflict> {
+    let entries = day_entries(events, date, viewer)
+    let found: Vec<Conflict> = []
+    for i in 0..entries.len() {
+        let a = entries[i]
+        for j in i + 1..entries.len() {
+            let b = entries[j]
+            if b.start >= a.end { break }
+            if b.end == b.start || a.event == b.event || has_pair(found, a.event, b.event) { continue }
+            found.push(Conflict { a: a.event, b: b.event, start: b.start, end: std.num.min(std.num.min(a.end, b.end), DAY) })
+        }
+    }
+    found
+}
+
+priv fn has_pair(found: [Conflict], a: u64, b: u64) -> bool {
+    for c in found {
+        if (c.a == a && c.b == b) || (c.a == b && c.b == a) { return true }
+    }
+    false
+}
+
+/// Gaps of at least `least` minutes on `date`, within `hours`.
+pub fn free_slots(events: [DateRange], date: std.time.Date, viewer: time.TimeZone, least: u64 = 15, hours: Hours = Hours {}) -> Vec<Gap> {
+    gaps(day_entries(events, date, viewer), least, hours)
+}
+
+/// The first gap of at least `minutes` from `from` to `to`, and its day.
+pub fn next_free_slot(
+    events: [DateRange], from: std.time.Date, to: std.time.Date, minutes: u64, viewer: time.TimeZone, hours: Hours = Hours {},
+) -> Option<(std.time.Date, Gap)> {
+    for day in std.time.days_from_civil(from)..std.time.days_from_civil(to) + 1 {
+        let date = std.time.civil_from_days(day)
+        let free = free_slots(events, date, viewer, minutes, hours)
+        if free.len() > 0 { return .Some((date, free[0])) }
+    }
+    .None
+}
+
+/// Gaps between `entries`, which are in order of start.
+fn gaps(entries: [Entry], least: u64, hours: Hours) -> Vec<Gap> {
+    let found: Vec<Gap> = []
+    let at = hours.start
+    for entry in entries {
+        if entry.end == entry.start { continue }
+        let until = std.num.min(entry.start, hours.end)
+        if until > at && until - at >= least { found.push(Gap { start: at, end: until }) }
+        at = std.num.max(at, entry.end)
+    }
+    if hours.end > at && hours.end - at >= least { found.push(Gap { start: at, end: hours.end }) }
+    found
+}

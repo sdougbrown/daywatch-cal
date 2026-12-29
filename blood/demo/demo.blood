@@ -208,7 +208,7 @@ pub fn on(mut s: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             match m {
                 .Pick(date) => s.selection.click(date, config.rules, cal.SelectionPolicy {})
                 .Hover(date) => s.selection.hover(date, config.rules)
-                .Move { .. } | .PageKey(_) | .Step(_) | .Jump(_) | .Zoom(_) => s.selection.hover(s.range.cursor, config.rules)
+                .Move { .. } | .PageKey(_) | .Step(_) | .Jump(_) | .Zoom(_) | .BackToDays => s.selection.hover(s.range.cursor, config.rules)
                 _ => {}
             }
         }

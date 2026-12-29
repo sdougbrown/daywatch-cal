@@ -94,10 +94,7 @@ priv fn DateInput.set(mut s: DateInput, date: std.time.Date, config: CalendarCon
 priv fn DateInput.open_calendar(mut s: DateInput, config: CalendarConfig) {
     s.open = true
     s.calendar.view = .Days
-    let near = s.value(config) ?? config.rules.clamp(s.calendar.cursor)
-    let found = config.rules.seek(near, 1)
-    if found is .None { found = config.rules.seek(near, -1) }
-    if found is .Some(date) { s.calendar.show(date, config.months) }
+    if config.rules.near(s.value(config) ?? s.calendar.cursor) is .Some(date) { s.calendar.show(date, config.months) }
 }
 
 /// `config` with Tab wired to the panel's footer.

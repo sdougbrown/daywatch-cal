@@ -43,6 +43,15 @@ pub fn DateRules.in_month(rules: DateRules, date: std.time.Date) -> Option<std.t
     .None
 }
 
+/// A date near `date` that may be picked: `date` itself, or else the next one, or else the last one
+/// before. `.None` when there is none within 366 days.
+pub fn DateRules.near(rules: DateRules, date: std.time.Date) -> Option<std.time.Date> {
+    let start = rules.clamp(date)
+    let found = rules.seek(start, 1)
+    if found is .None { found = rules.seek(start, -1) }
+    found
+}
+
 /// Whether any date from `first` to `last` may be picked, for up to a year of dates.
 pub fn DateRules.allows_any(rules: DateRules, first: std.time.Date, last: std.time.Date) -> bool {
     let start = rules.clamp(first)

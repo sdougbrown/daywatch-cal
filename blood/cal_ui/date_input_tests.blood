@@ -630,6 +630,23 @@ test "showing a date leaves the choice of months or years" {
     assert s.view == .Days && s.month == d("2027-03-01")?
 }
 
+test "the heading of a month with nothing to pick still opens its own year" {
+    let r = rig()?
+    r.app.config.months = 2
+    r.app.config.rules = cal.DateRules { max: .Some(d("2026-12-31")?) }
+    r.w.invalidate()
+    r.frame()
+    let title = trip_id().child("head").child("title0").child("open")
+    r.send(.Activate { id: trip_id().child("head").child("title1").child("open") })
+    assert r.w.a11y.speak(title).contains("2027, choose year")
+    // No month of 2027 can take the keyboard, so the heading does.
+    assert r.w.focused() == title
+    r.press(.Escape)
+    assert r.app.trip.view == .Days && r.app.trip.month == d("2026-12-01")?
+    assert r.app.trip.cursor == d("2026-12-31")?
+    assert r.w.focused() == (r.app.trip.day_id(trip_id(), d("2026-12-31")?, r.app.config) ?? ui.Id.none())
+}
+
 test "every month a range covers is marked" {
     let r = rig()?
     r.app.config.rules = cal.DateRules {}

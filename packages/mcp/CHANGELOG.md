@@ -1,5 +1,19 @@
 # @daywatch/mcp
 
+## 0.6.0
+
+### Minor Changes
+
+- 22c8c31: Refactor the `@daywatch/mcp` toolset from 16 tools into 4 action-enum tools (`calendar`, `inspect`, `find`, `changes`) backed by `@umpire/core` + `@umpire/write` action dispatch and `@daywatch/cal-rules` strict `DateRange` validation. Adds MCP tool annotations, normalizes `snake_case` request/response contracts, adds calendar unload and explicit timezone management (`remove`, `set_timezone`, per-query `timezone` overrides), enforces fail-closed calendar ID checks everywhere, fixes explicit `.ics` window preservation, unifies `{ events }` loading across inline and file inputs, and fixes shared-UID parity and `duration` reconciliation across `changes(action: "preview" | "apply")`.
+
+### Patch Changes
+
+- b4d77f1: Allow `buildDayDetailModel` to accept a prebuilt `RangeEvaluator` and preserve `displayType` on `allDayRanges`. Delegate the MCP `day_detail` tool to `buildDayDetailModel` so overnight/multi-day continuations and DST-gap handling share one implementation across `@daywatch/cal-models` and `@daywatch/mcp`.
+- Updated dependencies [59ee2e5]
+- Updated dependencies [b4d77f1]
+  - @daywatch/cal@0.6.0
+  - @daywatch/cal-models@0.5.0
+
 ## 0.5.2
 
 ### Patch Changes

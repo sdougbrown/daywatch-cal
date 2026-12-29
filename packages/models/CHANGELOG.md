@@ -1,5 +1,17 @@
 # @daywatch/cal-models
 
+## 0.5.0
+
+### Minor Changes
+
+- b4d77f1: Allow `buildDayDetailModel` to accept a prebuilt `RangeEvaluator` and preserve `displayType` on `allDayRanges`. Delegate the MCP `day_detail` tool to `buildDayDetailModel` so overnight/multi-day continuations and DST-gap handling share one implementation across `@daywatch/cal-models` and `@daywatch/mcp`.
+
+### Patch Changes
+
+- 59ee2e5: Carry overnight and multi-day duration continuations into `buildDayDetailModel` so day-detail views (`useDayDetail`, `createDayDetail`) match `findConflicts`, `findFreeSlots`, `scoreSchedule`, and `isInRange`. Add an optional `{ includeFree?: boolean }` option to `RangeEvaluator.getTimedEntriesForDay` so day-detail views include transparent (free) events alongside busy ones without duplicating continuous multi-day spans.
+- Updated dependencies [59ee2e5]
+  - @daywatch/cal@0.6.0
+
 ## 0.4.0
 
 ### Minor Changes

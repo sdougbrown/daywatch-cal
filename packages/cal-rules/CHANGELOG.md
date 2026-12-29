@@ -1,5 +1,12 @@
 # @daywatch/cal-rules
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [59ee2e5]
+  - @daywatch/cal@0.6.0
+
 ## 0.3.1
 
 ### Patch Changes

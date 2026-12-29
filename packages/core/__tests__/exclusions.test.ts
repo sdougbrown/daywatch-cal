@@ -179,6 +179,30 @@ describe('Date exclusions', () => {
         '2026-03-10',
       ]);
     });
+
+    it('exceptDates is omitted from expanded explicit dates', () => {
+      const range = makeRange({
+        dates: ['2026-03-01', '2026-03-05', '2026-03-10'],
+        exceptDates: ['2026-03-05'],
+      });
+      const dates = evaluator
+        .expand(range, new Date(2026, 2, 1), new Date(2026, 2, 10))
+        .map((o) => o.date);
+
+      expect(dates).toEqual(['2026-03-01', '2026-03-10']);
+    });
+
+    it('exceptBetween is omitted from expanded explicit dates', () => {
+      const range = makeRange({
+        dates: ['2026-03-01', '2026-03-05', '2026-03-10', '2026-03-12'],
+        exceptBetween: [['2026-03-04', '2026-03-11']],
+      });
+      const dates = evaluator
+        .expand(range, new Date(2026, 2, 1), new Date(2026, 2, 12))
+        .map((o) => o.date);
+
+      expect(dates).toEqual(['2026-03-01', '2026-03-12']);
+    });
   });
 
   describe('exclusions in computeSpans()', () => {

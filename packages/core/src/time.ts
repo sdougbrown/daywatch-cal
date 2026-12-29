@@ -4,6 +4,7 @@
  */
 
 const TWO_DIGITS = Array.from({ length: 100 }, (_, index) => String(index).padStart(2, '0'));
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const dateTimePartsFormatterCache = new Map<string, Intl.DateTimeFormat>();
 const zonedDateTimePartsCache = new Map<string, ZonedDateTimeParts>();
 const timezoneOffsetCache = new Map<string, number>();
@@ -342,25 +343,13 @@ export function convertTime(
   const { year, month, day } = parseDate(dateStr);
   const { hour, minute } = parseTime(time);
 
-  // Create a Date in the source timezone by using a known UTC offset approach.
-  // We build a UTC date then adjust based on the source timezone offset.
-  const utcDate = new Date(Date.UTC(year, month, day, hour, minute));
-
-  // Get the offset of the source timezone at this time
-  const sourceOffset = getTimezoneOffset(utcDate, fromTimezone);
-  // Adjust to actual UTC
-  const actualUtc = new Date(utcDate.getTime() + sourceOffset * 60000);
-
-  // Now get the time in the target timezone
-  const targetTime = getTimeInTimezone(actualUtc, toTimezone);
-
-  // Check if the source time actually exists (DST spring-forward gap)
-  const verifyTime = getTimeInTimezone(actualUtc, fromTimezone);
-  if (verifyTime.hour !== hour || verifyTime.minute !== minute) {
+  const actualUtc = wallTimeToUtcInstant(year, month, day, hour, minute, fromTimezone);
+  if (actualUtc === null) {
     timeConversionCache.set(cacheKey, null);
     return null; // Time doesn't exist in source timezone (DST gap)
   }
 
+  const targetTime = getTimeInTimezone(actualUtc, toTimezone);
   const converted = formatTime(targetTime.hour, targetTime.minute);
   timeConversionCache.set(cacheKey, converted);
   return converted;
@@ -392,6 +381,46 @@ function getTimezoneOffset(date: Date, timezone: string): number {
 }
 
 /**
+ * Turn a wall time in a timezone into its UTC instant. Returns null when a
+ * clock change skips the wall time. A repeated wall time resolves to its
+ * earlier instant.
+ */
+function wallTimeToUtcInstant(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timezone: string,
+): Date | null {
+  const wallAsUtcMs = Date.UTC(year, month, day, hour, minute);
+  const beforeOffset = getTimezoneOffset(new Date(wallAsUtcMs - MS_PER_DAY), timezone);
+  const afterOffset = getTimezoneOffset(new Date(wallAsUtcMs + MS_PER_DAY), timezone);
+  const offsets = beforeOffset === afterOffset ? [beforeOffset] : [beforeOffset, afterOffset];
+
+  let earliest: Date | null = null;
+  for (const offset of offsets) {
+    const candidate = new Date(wallAsUtcMs + offset * 60000);
+    const parts = getZonedDateTimeParts(candidate, timezone);
+    if (
+      parts.year !== year ||
+      parts.month !== month + 1 ||
+      parts.day !== day ||
+      parts.hour !== hour ||
+      parts.minute !== minute
+    ) {
+      continue;
+    }
+
+    if (earliest === null || candidate.getTime() < earliest.getTime()) {
+      earliest = candidate;
+    }
+  }
+
+  return earliest;
+}
+
+/**
  * Build a Date object from a date string and time string in a given timezone.
  * If timezone is null/undefined (floating), uses local time.
  */
@@ -409,12 +438,14 @@ export function buildDate(dateStr: string, time: string | null, timezone?: strin
     return new Date(year, month, day, hour, minute);
   }
 
-  if (timezone === 'UTC') {
-    return new Date(Date.UTC(year, month, day, hour, minute));
+  const instant = wallTimeToUtcInstant(year, month, day, hour, minute, timezone);
+  if (instant !== null) {
+    return instant;
   }
 
-  // Specific timezone — build via UTC offset
-  const utcGuess = new Date(Date.UTC(year, month, day, hour, minute));
-  const offset = getTimezoneOffset(utcGuess, timezone);
-  return new Date(utcGuess.getTime() + offset * 60000);
+  // A clock change skips this wall time, so no instant matches it. Return the
+  // wall time treated as UTC, shifted by the zone's offset at that UTC instant.
+  const wallAsUtcMs = Date.UTC(year, month, day, hour, minute);
+  const offset = getTimezoneOffset(new Date(wallAsUtcMs), timezone);
+  return new Date(wallAsUtcMs + offset * 60000);
 }

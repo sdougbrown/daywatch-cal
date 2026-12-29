@@ -1,0 +1,35 @@
+{
+  "description": "exceptDates removes an explicit date from isDateInRange and expand",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Explicit dates with exceptDates",
+    "dates": ["2026-04-01", "2026-04-02", "2026-04-03"],
+    "exceptDates": ["2026-04-02"]
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-04-01",
+      "expected": true
+    },
+    {
+      "date": "2026-04-02",
+      "expected": false
+    },
+    {
+      "date": "2026-04-03",
+      "expected": true
+    },
+    {
+      "date": "2026-04-04",
+      "expected": false
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-04-01",
+      "to": "2026-04-05",
+      "expectedDates": ["2026-04-01", "2026-04-03"]
+    }
+  ]
+}

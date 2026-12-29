@@ -10,6 +10,9 @@ import {
 import { validateRangeCreate } from '@daywatch/cal-rules';
 
 import {
+  CLOCK_TIME_24_PATTERN,
+  CLOCK_TIME_PATTERN,
+  ISO_DATE_PATTERN,
   clockTimeField,
   defineAction,
   enumField,
@@ -42,28 +45,19 @@ export interface ProposedChange {
   reason: string;
 }
 
-const UPDATE_ALLOWED_KEYS = new Set([
-  'start_time',
-  'end_time',
-  'duration',
-  'date',
-  'from_date',
-  'to_date',
-  'timezone',
-  'transparency',
-]);
+const updateFields = {
+  start_time: clockTimeField('updates.start_time'),
+  end_time: clockTimeField('updates.end_time', { allow24: true }),
+  duration: intField('updates.duration', { min: 1 }),
+  date: isoDateField('updates.date'),
+  from_date: isoDateField('updates.from_date'),
+  to_date: isoDateField('updates.to_date'),
+  timezone: ianaTimezoneField('updates.timezone'),
+  transparency: enumField('updates.transparency', ['opaque', 'transparent']),
+};
 
 const updateSpec = defineAction({
-  fields: {
-    start_time: clockTimeField('updates.start_time'),
-    end_time: clockTimeField('updates.end_time', { allow24: true }),
-    duration: intField('updates.duration', { min: 1 }),
-    date: isoDateField('updates.date'),
-    from_date: isoDateField('updates.from_date'),
-    to_date: isoDateField('updates.to_date'),
-    timezone: ianaTimezoneField('updates.timezone'),
-    transparency: enumField('updates.transparency', ['opaque', 'transparent']),
-  },
+  fields: updateFields,
   rules: ({ fairWhen, disables }) => [
     fairWhen('to_date', (toDate, values) => isOrderedDatePair(values.from_date, toDate), {
       reason: '"updates.to_date" must be on or after "updates.from_date".',
@@ -75,24 +69,19 @@ const updateSpec = defineAction({
   handler: () => undefined,
 });
 
-const CHANGE_ALLOWED_KEYS = new Set([
-  'action',
-  'range_id',
-  'calendar_id',
-  'updates',
-  'new_range',
-  'reason',
-]);
+const UPDATE_ALLOWED_KEYS = new Set(updateSpec.allowedKeys);
+
+const changeFields = {
+  action: enumField('action', ['move', 'add', 'remove'], { required: true }),
+  reason: nonEmptyStringField('reason', { required: true }),
+  range_id: nonEmptyStringField('range_id', { required: true }),
+  calendar_id: nonEmptyStringField('calendar_id'),
+  updates: { required: true },
+  new_range: { required: true },
+};
 
 const changeSpec = defineAction({
-  fields: {
-    action: enumField('action', ['move', 'add', 'remove'], { required: true }),
-    reason: nonEmptyStringField('reason', { required: true }),
-    range_id: nonEmptyStringField('range_id', { required: true }),
-    calendar_id: nonEmptyStringField('calendar_id'),
-    updates: { required: true },
-    new_range: { required: true },
-  },
+  fields: changeFields,
   rules: ({ enabledWhen }) => [
     enabledWhen('range_id', (values) => values.action === 'move' || values.action === 'remove', {
       reason: '"range_id" is only valid for "move" and "remove" changes.',
@@ -106,6 +95,86 @@ const changeSpec = defineAction({
   ],
   handler: () => undefined,
 });
+
+const CHANGE_ALLOWED_KEYS = new Set(changeSpec.allowedKeys);
+
+const UPDATE_SCHEMA_PROPERTIES: Record<keyof typeof updateFields, Record<string, unknown>> = {
+  start_time: {
+    type: 'string',
+    pattern: CLOCK_TIME_PATTERN,
+    description: 'New start time (HH:mm).',
+  },
+  end_time: {
+    type: 'string',
+    pattern: CLOCK_TIME_24_PATTERN,
+    description: 'New end time (HH:mm).',
+  },
+  duration: { type: 'integer', minimum: 1, description: 'New duration in minutes.' },
+  date: {
+    type: 'string',
+    pattern: ISO_DATE_PATTERN,
+    description: 'Shift a single-date or multi-day span to start on this date.',
+  },
+  from_date: {
+    type: 'string',
+    pattern: ISO_DATE_PATTERN,
+    description: 'New start date bound (YYYY-MM-DD).',
+  },
+  to_date: {
+    type: 'string',
+    pattern: ISO_DATE_PATTERN,
+    description: 'New end date bound (YYYY-MM-DD).',
+  },
+  timezone: { type: 'string', description: 'New IANA timezone.' },
+  transparency: {
+    type: 'string',
+    enum: ['opaque', 'transparent'],
+    description: 'New free/busy transparency.',
+  },
+};
+
+const CHANGE_SCHEMA_PROPERTIES: Record<keyof typeof changeFields, Record<string, unknown>> = {
+  action: {
+    type: 'string',
+    enum: ['move', 'add', 'remove'],
+    description: 'Whether to move, add, or remove a range.',
+  },
+  range_id: {
+    type: 'string',
+    description: '(move / remove, required) Range id to modify.',
+  },
+  calendar_id: {
+    type: 'string',
+    description:
+      '(move / remove) Optional calendar id to narrow a shared UID; when omitted, applies to all matching calendars. (add) Target calendar id.',
+  },
+  updates: {
+    type: 'object',
+    properties: UPDATE_SCHEMA_PROPERTIES,
+    additionalProperties: false,
+    description: '(move, required) Fields to update on the target range.',
+  },
+  new_range: {
+    type: 'object',
+    description: '(add, required) New DateRange object validated strictly by @daywatch/cal-rules.',
+  },
+  reason: {
+    type: 'string',
+    description: '(required) Short rationale for the change.',
+  },
+};
+
+export const PROPOSED_CHANGE_SCHEMA = {
+  type: 'object',
+  properties: CHANGE_SCHEMA_PROPERTIES,
+  required: ['action', 'reason'],
+  additionalProperties: false,
+} as const;
+
+export const PROPOSED_CHANGE_KEY_SUMMARY = {
+  changeKeys: changeSpec.allowedKeys,
+  updateKeys: updateSpec.allowedKeys,
+} as const;
 
 function validateStrictRange(raw: unknown, errorPrefix: string): void {
   const result = validateRangeCreate(raw, { mode: 'strict' });

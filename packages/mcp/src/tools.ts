@@ -9,8 +9,16 @@ import {
 import { generateICS } from '@daywatch/ical';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 
-import { applyChangesToCalendars, parseProposedChanges, summarizeCalendars } from './changes.js';
 import {
+  PROPOSED_CHANGE_SCHEMA,
+  applyChangesToCalendars,
+  parseProposedChanges,
+  summarizeCalendars,
+} from './changes.js';
+import {
+  CLOCK_TIME_24_PATTERN,
+  CLOCK_TIME_PATTERN,
+  ISO_DATE_PATTERN,
   booleanField,
   clockTimeField,
   createActionDispatcher,
@@ -60,70 +68,17 @@ export interface McpToolEntry {
 
 const ISO_DATE_SCHEMA = {
   type: 'string',
-  pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+  pattern: ISO_DATE_PATTERN,
 } as const;
 
 const CLOCK_TIME_SCHEMA = {
   type: 'string',
-  pattern: '^([01]\\d|2[0-3]):[0-5]\\d$',
+  pattern: CLOCK_TIME_PATTERN,
 } as const;
 
 const CLOCK_TIME_24_SCHEMA = {
   type: 'string',
-  pattern: '^(?:([01]\\d|2[0-3]):[0-5]\\d|24:00)$',
-} as const;
-
-const PROPOSED_CHANGE_SCHEMA = {
-  type: 'object',
-  properties: {
-    action: {
-      type: 'string',
-      enum: ['move', 'add', 'remove'],
-      description: 'Whether to move, add, or remove a range.',
-    },
-    range_id: {
-      type: 'string',
-      description: '(move / remove, required) Range id to modify.',
-    },
-    calendar_id: {
-      type: 'string',
-      description:
-        '(move / remove) Optional calendar id to narrow a shared UID; when omitted, applies to all matching calendars. (add) Target calendar id.',
-    },
-    updates: {
-      type: 'object',
-      properties: {
-        start_time: { ...CLOCK_TIME_SCHEMA, description: 'New start time (HH:mm).' },
-        end_time: { ...CLOCK_TIME_24_SCHEMA, description: 'New end time (HH:mm).' },
-        duration: { type: 'integer', minimum: 1, description: 'New duration in minutes.' },
-        date: {
-          ...ISO_DATE_SCHEMA,
-          description: 'Shift a single-date or multi-day span to start on this date.',
-        },
-        from_date: { ...ISO_DATE_SCHEMA, description: 'New start date bound (YYYY-MM-DD).' },
-        to_date: { ...ISO_DATE_SCHEMA, description: 'New end date bound (YYYY-MM-DD).' },
-        timezone: { type: 'string', description: 'New IANA timezone.' },
-        transparency: {
-          type: 'string',
-          enum: ['opaque', 'transparent'],
-          description: 'New free/busy transparency.',
-        },
-      },
-      additionalProperties: false,
-      description: '(move, required) Fields to update on the target range.',
-    },
-    new_range: {
-      type: 'object',
-      description:
-        '(add, required) New DateRange object validated strictly by @daywatch/cal-rules.',
-    },
-    reason: {
-      type: 'string',
-      description: '(required) Short rationale for the change.',
-    },
-  },
-  required: ['action', 'reason'],
-  additionalProperties: false,
+  pattern: CLOCK_TIME_24_PATTERN,
 } as const;
 
 export function jsonResult(value: unknown): CallToolResult {

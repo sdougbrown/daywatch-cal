@@ -194,9 +194,13 @@ export function createActionDispatcher<TSession, TResult>(
 
 // === Shared field validators and date/time predicates ===
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const CLOCK_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const CLOCK_TIME_24_RE = /^(?:([01]\d|2[0-3]):[0-5]\d|24:00)$/;
+export const ISO_DATE_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
+export const CLOCK_TIME_PATTERN = '^([01]\\d|2[0-3]):[0-5]\\d$';
+export const CLOCK_TIME_24_PATTERN = '^(?:([01]\\d|2[0-3]):[0-5]\\d|24:00)$';
+
+const ISO_DATE_RE = new RegExp(ISO_DATE_PATTERN);
+const CLOCK_TIME_RE = new RegExp(CLOCK_TIME_PATTERN);
+const CLOCK_TIME_24_RE = new RegExp(CLOCK_TIME_24_PATTERN);
 
 export function isValidIsoDate(value: unknown): value is string {
   if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) {

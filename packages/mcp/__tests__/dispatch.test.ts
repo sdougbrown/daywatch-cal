@@ -6,6 +6,7 @@ import type { DateRange } from '@daywatch/cal';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it } from 'vitest';
 
+import { PROPOSED_CHANGE_KEY_SUMMARY, PROPOSED_CHANGE_SCHEMA } from '../src/changes.js';
 import { MCP_TOOL_ACTIONS, TOOLS, handleToolCall } from '../src/server.js';
 import { CalendarSession } from '../src/state.js';
 
@@ -65,6 +66,16 @@ describe('MCP action schemas and Umpire dispatch', () => {
     expect(byName.get('calendar')?.annotations?.openWorldHint).toBe(true);
     expect(byName.get('calendar')?.annotations?.idempotentHint).toBe(false);
     expect(byName.get('changes')?.annotations?.readOnlyHint).toBe(false);
+
+    expect(Object.keys(PROPOSED_CHANGE_SCHEMA.properties).sort()).toEqual(
+      [...PROPOSED_CHANGE_KEY_SUMMARY.changeKeys].sort(),
+    );
+    expect(
+      Object.keys(
+        (PROPOSED_CHANGE_SCHEMA.properties.updates as { properties: Record<string, unknown> })
+          .properties,
+      ).sort(),
+    ).toEqual([...PROPOSED_CHANGE_KEY_SUMMARY.updateKeys].sort());
   });
 
   it('rejects explicit null on optional fields and prioritizes field validator errors over cross-field rules', async () => {

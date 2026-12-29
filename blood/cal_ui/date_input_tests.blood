@@ -647,6 +647,22 @@ test "the heading of a month with nothing to pick still opens its own year" {
     assert r.w.focused() == (r.app.trip.day_id(trip_id(), d("2026-12-31")?, r.app.config) ?? ui.Id.none())
 }
 
+test "the choice of years stops at the first and last year there is" {
+    for ends in [("9999-06-15", "9988 ", 11u64), ("0000-06-15", "0 ", 0u64)] {
+        let r = rig()?
+        r.app.config.rules = cal.DateRules {}
+        r.app.trip = cal_ui.CalendarState.at(d(ends.0)?)
+        r.app.trip.view = .Years
+        r.w.invalidate()
+        r.frame()
+        assert r.w.a11y.speak(trip_id().child("head").child("title0").child("open")).starts_with(ends.1)
+        for i in 0..12u64 { assert !r.w.a11y.speak(cal_ui.choice_id(trip_id(), i)).contains("unavailable") }
+        let cursor = cal_ui.choice_id(trip_id(), ends.2)
+        r.send(.Activate { id: cursor })
+        assert r.app.trip.view == .Months && r.app.trip.cursor == d(ends.0)?
+    }
+}
+
 test "every month a range covers is marked" {
     let r = rig()?
     r.app.config.rules = cal.DateRules {}

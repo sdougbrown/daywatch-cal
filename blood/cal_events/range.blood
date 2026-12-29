@@ -1,0 +1,98 @@
+/// `DateRange`: the days an event falls on, and the times it holds on each of them.
+///
+/// Times of day are minutes from midnight. A time past 1440 is on a later day.
+namespace cal_events
+
+pub const DAY: u64 = 1440
+
+/// An event, which may repeat. The default is all day, every day.
+pub struct DateRange {
+    pub id: str
+    pub label: str
+    /// First and last day. They bound every kind of `days`.
+    pub from: Option<std.time.Date> = .None
+    pub to: Option<std.time.Date> = .None
+    pub days: Days = .Every
+    /// Days left out, singly and by first and last day.
+    pub except: Vec<std.time.Date> = []
+    pub except_between: Vec<(std.time.Date, std.time.Date)> = []
+    pub times: Times = .AllDay
+    /// Zone `times` are in. `.None` means the clock on the wall, wherever the viewer is.
+    pub zone: Option<time.TimeZone> = .None
+    /// False for an event that takes up no time, such as a birthday.
+    pub busy: bool = true
+}
+
+/// Which days between `from` and `to`.
+pub enum Days {
+    Every
+    Listed(Vec<std.time.Date>)
+    Repeating(Pattern)
+}
+
+/// A repeating day. A day must match every part, and an empty list matches any day.
+pub struct Pattern {
+    pub weekdays: Vec<std.time.Weekday> = []
+    pub days_of_month: Vec<u64> = []
+    /// 1 is January.
+    pub months: Vec<u64> = []
+    /// Every how many weeks, from Monday to Sunday.
+    pub weeks: u64 = 1
+    /// A day in one of the weeks that count, when `weeks` is more than 1. `.None` is 1969-12-29.
+    pub week_anchor: Option<std.time.Date> = .None
+}
+
+/// When on each of its days an event happens.
+pub enum Times {
+    AllDay
+    /// On the hour, at each of `hours`.
+    Hours { hours: Vec<u64>, minutes: Option<u64> }
+    /// Once, ending at `end` or after `minutes`. When it runs past midnight, `minutes` says how far.
+    ///
+    /// With `Days.Every`, `from`, `to` and more `minutes` than are left in the first day, it is one
+    /// event from `from` at `start` to `to` at `end`, not one a day.
+    Once { start: u64, end: Option<u64>, minutes: Option<u64> }
+    /// Every `every` minutes from `start` until `end`, or midnight.
+    Repeating { start: u64, end: Option<u64>, every: u64, minutes: Option<u64> }
+}
+
+/// Whether the event is on `date`.
+pub fn DateRange.is_on(r: DateRange, date: std.time.Date) -> bool {
+    if r.from is .Some(from) && date < from { return false }
+    if r.to is .Some(to) && date > to { return false }
+    if r.except.contains(date) { return false }
+    for i in 0..r.except_between.len() {
+        let (first, last) = r.except_between[i]
+        if date >= first && date <= last { return false }
+    }
+    match r.days {
+        .Every => true
+        .Listed(dates) => dates.contains(date)
+        .Repeating(pattern) => pattern.matches(date)
+    }
+}
+
+/// Whether `date` fits the pattern.
+pub fn Pattern.matches(p: Pattern, date: std.time.Date) -> bool {
+    if p.weekdays.len() > 0 && !p.weekdays.contains(std.time.weekday(date)) { return false }
+    if p.days_of_month.len() > 0 && !p.days_of_month.contains(date.day.to_u64()) { return false }
+    if p.months.len() > 0 && !p.months.contains(date.month.to_u64()) { return false }
+    if p.weeks <= 1 { return true }
+    let counted_from: i64 = if p.week_anchor is .Some(anchor) { week_number(anchor) } else { 0 }
+    (week_number(date) - counted_from) % p.weeks.to_i64() == 0
+}
+
+/// Weeks since the one that starts on Monday 1969-12-29.
+priv fn week_number(date: std.time.Date) -> i64 { std.i64.div_floor(std.time.days_from_civil(date) + 3, 7) }
+
+/// Every day the event is on from `from` to `to`, in order.
+pub fn DateRange.days_between(r: DateRange, from: std.time.Date, to: std.time.Date) -> Vec<std.time.Date> {
+    let first = if r.from is .Some(at) && at > from { at } else { from }
+    let last = if r.to is .Some(at) && at < to { at } else { to }
+    let days: Vec<std.time.Date> = []
+    for day in std.time.days_from_civil(first)..std.time.days_from_civil(last) + 1 {
+        let date = std.time.civil_from_days(day)
+        if r.is_on(date) { days.push(date) }
+    }
+    days
+}

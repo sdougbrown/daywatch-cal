@@ -1276,34 +1276,27 @@ function buildDayDetail(
 ): { timeSlots: TimeSlot[]; allDayRanges: DayRangeInfo[] } {
   const timeSlots: TimeSlot[] = [];
   const allDayRanges: DayRangeInfo[] = [];
+  const previousDate = shiftDay(date, -1);
+  const nextDate = shiftDay(date, 1);
 
-  for (const range of ranges) {
-    if (!evaluator.isDateInRange(date, range)) {
-      continue;
+  for (const entry of evaluator.getTimedEntriesForDay(ranges, date, { includeFree: true })) {
+    if (entry.allDay) {
+      const range = ranges[entry.rangeIndex];
+      const previousInRange = evaluator.isDateInRange(previousDate, range);
+      const nextInRange = evaluator.isDateInRange(nextDate, range);
+
+      allDayRanges.push({
+        rangeId: range.id,
+        label: range.label,
+        isStart: !previousInRange,
+        isEnd: !nextInRange,
+        isContinuation: previousInRange && nextInRange,
+        ...(range.displayType !== undefined ? { displayType: range.displayType } : {}),
+      });
+    } else {
+      timeSlots.push(entry.slot);
     }
-
-    const slots = evaluator.getTimeSlots(date, range);
-    if (slots.length > 0) {
-      timeSlots.push(...slots);
-      continue;
-    }
-
-    const previousDate = shiftDay(date, -1);
-    const nextDate = shiftDay(date, 1);
-    const previousInRange = evaluator.isDateInRange(previousDate, range);
-    const nextInRange = evaluator.isDateInRange(nextDate, range);
-
-    allDayRanges.push({
-      rangeId: range.id,
-      label: range.label,
-      isStart: !previousInRange,
-      isEnd: !nextInRange,
-      isContinuation: previousInRange && nextInRange,
-      ...(range.displayType !== undefined ? { displayType: range.displayType } : {}),
-    });
   }
-
-  timeSlots.sort((left, right) => left.startTime.localeCompare(right.startTime));
 
   return { timeSlots, allDayRanges };
 }

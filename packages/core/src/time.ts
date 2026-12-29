@@ -443,8 +443,8 @@ export function buildDate(dateStr: string, time: string | null, timezone?: strin
     return instant;
   }
 
-  // For a wall time skipped by a clock change, keep the previous result: the
-  // wall time treated as UTC shifted by the zone's offset at that UTC instant.
+  // A clock change skips this wall time, so no instant matches it. Return the
+  // wall time treated as UTC, shifted by the zone's offset at that UTC instant.
   const wallAsUtcMs = Date.UTC(year, month, day, hour, minute);
   const offset = getTimezoneOffset(new Date(wallAsUtcMs), timezone);
   return new Date(wallAsUtcMs + offset * 60000);

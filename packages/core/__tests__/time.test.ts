@@ -281,7 +281,7 @@ describe('time utilities', () => {
       );
     });
 
-    it('keeps the previous Date for a wall time skipped by a clock change', () => {
+    it('still returns a Date for a wall time skipped by a clock change', () => {
       // A skipped wall time has no instant; buildDate reads the wall time as
       // UTC and shifts by the zone's offset at that instant.
       expect(buildDate('2026-03-08', '02:30', 'America/New_York').toISOString()).toBe(

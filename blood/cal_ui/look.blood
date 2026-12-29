@@ -58,7 +58,7 @@ pub struct Words {
     pub clear: str
     pub previous_month: str
     pub next_month: str
-    /// Heading over a month, given its first day.
+    /// Heading over a month, given its first day. Keep it to one line.
     pub month: fn(std.time.Date) -> str
     /// Heading over a column of days.
     pub weekday: fn(std.time.Weekday) -> str

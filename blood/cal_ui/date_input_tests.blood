@@ -42,7 +42,7 @@ fn draw(s: App, mut v: ui.View<Msg>) {
 
 fn due_id() -> ui.Id { ui.key("root").child("page").child("form").child("due") }
 fn trip_id() -> ui.Id { ui.key("root").child("page").child("range").child("trip") }
-fn panel_calendar() -> ui.Id { due_id().child("panel").child("calendar").child("body") }
+fn panel_calendar() -> ui.Id { due_id().child("float").child("panel").child("calendar").child("body") }
 
 fn on(mut s: App, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match move msg {
@@ -99,7 +99,7 @@ test "an open panel overlaps the page instead of pushing it" {
     let before = r.w.rect_of(trip_id())
     r.send(.Activate { id: due_id().child("field").child("toggle") })
     assert r.w.rect_of(trip_id()) == before
-    let .Some(panel) = r.w.rect_of(due_id().child("panel")) else { assert false; return }
+    let .Some(panel) = r.w.rect_of(due_id().child("float").child("panel")) else { assert false; return }
     let .Some(field) = r.w.rect_of(due_id().child("field")) else { assert false; return }
     assert panel.y >= field.y + field.h
     assert panel.h > 280.0
@@ -134,7 +134,7 @@ test "Tab leaves the days for the footer and Shift+Tab for the month buttons" {
     r.send(.Focus { id: due_id().child("field").child("entry").child("text") })
     r.press(.Down)
     r.press(.Tab)
-    assert r.w.focused() == due_id().child("panel").child("foot").child("today")
+    assert r.w.focused() == due_id().child("float").child("panel").child("foot").child("today")
     r.send(.Focus { id: r.day("2026-12-28")? })
     r.send(.Key { key: .Tab, mods: ui.Mods { shift: true } })
     assert r.w.focused() == panel_calendar().child("head").child("next")
@@ -317,7 +317,7 @@ test "opening on a refused last date moves back, and with nothing to pick goes t
     none.frame()
     none.send(.Focus { id: due_id().child("field").child("entry").child("text") })
     none.press(.Down)
-    assert none.w.focused() == due_id().child("panel").child("foot").child("clear")
+    assert none.w.focused() == due_id().child("float").child("panel").child("foot").child("clear")
 }
 
 test "picking a padding day keeps focus on that day" {
@@ -348,4 +348,140 @@ test "a refused day is still spoken" {
     assert r.w.a11y.speak(refused).contains("December 30, 2026, unavailable")
     r.send(.Activate { id: refused })
     assert r.app.selection is .Empty
+}
+
+/// One input with `above` points of space over it.
+struct Placed { input: cal_ui.DateInput, config: cal_ui.CalendarConfig, above: f32 }
+
+fn draw_placed(s: Placed, mut v: ui.View<cal_ui.DateInputMsg>) {
+    v.col("root", ui.Box.fill()) { mut v =>
+        v.spacer("above", .Fill, .Fixed { pt: s.above })
+        cal_ui.date_input(mut v, "due", "Due", s.input, s.config, light(), 220.0)
+    }
+}
+
+fn on_placed(mut s: Placed, move msg: cal_ui.DateInputMsg, move cmds: ui.Cmds<cal_ui.DateInputMsg>) -> ui.Cmds<cal_ui.DateInputMsg> {
+    s.input.on(move msg, s.config, ui.key("root").child("due"), mut cmds)
+    move cmds
+}
+
+/// Field and panel after opening in a window `height` points tall: from the keyboard, or by touch,
+/// which sends no `Move` first.
+fn open_at(height: f32, above: f32, side: cal_ui.PanelSide, keyboard: bool) -> (ui.Rect, ui.Rect) fails { std.Malformed } {
+    let config = cal_ui.CalendarConfig { today: d("2026-12-28")?, side }
+    let app = Placed { input: cal_ui.DateInput.new(.None, config), config, above }
+    let w = ui.Scene.open<cal_ui.DateInputMsg>(512, 400.0, height)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(app, mut sh, ui.OutlineText {}, draw_placed)
+    let due = ui.key("root").child("due")
+    let at = w.rect_of(due.child("field").child("toggle")) ?? ui.Rect.new(0.0, 0.0, 0.0, 0.0)
+    let touch = [ui.Input.Down { x: at.x + 5.0, y: at.y + 5.0 }, ui.Input.Up { x: at.x + 5.0, y: at.y + 5.0 }]
+    let keys = [ui.Input.Focus { id: due.child("field").child("entry").child("text") }, ui.Input.Key { key: .Down }]
+    for ev in if keyboard { keys } else { touch } {
+        w.input_with(mut app, ev, draw_placed, on_placed)
+        let _ = w.step_with(app, mut sh, ui.OutlineText {}, draw_placed)
+    }
+    assert app.input.open
+    let .Some(field) = w.rect_of(due.child("field")) else { assert false; return (at, at) }
+    let .Some(panel) = w.rect_of(due.child("float").child("panel")) else { assert false; return (at, at) }
+    assert field.y == above
+    (field, panel)
+}
+
+test "the panel opens on the side with room, or the side it is told to" {
+    // Window height, space above the field, side, and whether the panel goes above.
+    let cases: Vec<(f32, f32, cal_ui.PanelSide, bool)> = [
+        (500.0, 20.0, .Auto, false), (500.0, 440.0, .Auto, true)
+        // It fits below, so more room above does not matter.
+        (800.0, 400.0, .Auto, false)
+        // It fits neither way, so the roomier side wins.
+        (500.0, 200.0, .Auto, false), (500.0, 270.0, .Auto, true)
+        (500.0, 20.0, .Above, true), (500.0, 440.0, .Below, false)
+    ]
+    for i in 0..cases.len() {
+        for keyboard in [false, true] {
+            let (field, panel) = open_at(cases[i].0, cases[i].1, cases[i].2, keyboard)?
+            if cases[i].3 { assert panel.y + panel.h == field.y - 6.0 } else { assert panel.y == field.y + field.h + 6.0 }
+        }
+    }
+}
+
+test "the panel is exactly as tall as what it holds" {
+    let r = rig()?
+    r.send(.Activate { id: due_id().child("field").child("toggle") })
+    let .Some(panel) = r.w.rect_of(due_id().child("float").child("panel")) else { assert false; return }
+    let .Some(foot) = r.w.rect_of(due_id().child("float").child("panel").child("foot")) else { assert false; return }
+    assert foot.y + foot.h + 12.0 == panel.y + panel.h
+}
+
+/// A mounted `Placed` in a 400 by 500 window, focused with the field 20 points from the top.
+struct PlacedRig { app: Placed, w: ui.Scene<cal_ui.DateInputMsg>, sh: ui.Window }
+
+fn placed_rig() -> PlacedRig fails { std.Malformed } {
+    let config = cal_ui.CalendarConfig { today: d("2026-12-28")? }
+    let r = PlacedRig {
+        app: Placed { input: cal_ui.DateInput.new(.None, config), config, above: 20.0 }
+        w: ui.Scene.open<cal_ui.DateInputMsg>(512, 400.0, 500.0)
+        sh: ui.Window.headless(.Light)
+    }
+    r.w.prefer(.Instant)
+    r.frame()
+    r.send(.Focus { id: ui.key("root").child("due").child("field").child("entry").child("text") })
+    r
+}
+
+fn PlacedRig.frame(mut r: PlacedRig) { let _ = r.w.step_with(r.app, mut r.sh, ui.OutlineText {}, draw_placed) }
+
+fn PlacedRig.send(mut r: PlacedRig, ev: ui.Input) {
+    r.w.input_with(mut r.app, ev, draw_placed, on_placed)
+    r.frame()
+}
+
+/// Whether the open panel is above the field.
+fn PlacedRig.above(r: PlacedRig) -> bool {
+    let due = ui.key("root").child("due")
+    let .Some(field) = r.w.rect_of(due.child("field")) else { assert false; return false }
+    let .Some(panel) = r.w.rect_of(due.child("float").child("panel")) else { assert false; return false }
+    panel.y < field.y
+}
+
+test "a field that moved after it took focus is placed where it is now" {
+    let r = placed_rig()?
+    r.app.above = 440.0
+    r.w.invalidate()
+    r.frame()
+    r.send(.Key { key: .Down })
+    assert r.above()
+
+    let p = placed_rig()?
+    p.app.above = 440.0
+    p.w.invalidate()
+    p.frame()
+    let toggle = ui.key("root").child("due").child("field").child("toggle")
+    let .Some(at) = p.w.rect_of(toggle) else { assert false; return }
+    p.send(.Move { x: at.x + 5.0, y: at.y + 5.0 })
+    p.send(.Activate { id: toggle })
+    assert p.above()
+}
+
+test "large text makes the calendar's rows taller" {
+    let config = cal_ui.CalendarConfig { today: d("2026-12-28")? }
+    let input = cal_ui.DateInput.new(.None, config)
+    input.open = true
+    let w = ui.Scene.open<cal_ui.DateInputMsg>(512, 900.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(input, mut sh, ui.OutlineText {}) { s, mut v =>
+        let look = cal_ui.Look { colors: ui.Theme.light(), text_pt: 32.0, cell: 60.0 }
+        cal_ui.date_input(mut v, "due", "Due", s, config, look, 300.0)
+    }
+    let panel = ui.key("due").child("float").child("panel")
+    let body = panel.child("calendar").child("body")
+    let .Some(head) = w.rect_of(body.child("head")) else { assert false; return }
+    let .Some(foot) = w.rect_of(panel.child("foot")) else { assert false; return }
+    let .Some(all) = w.rect_of(panel) else { assert false; return }
+    // The month arrows are the largest text in it, at 37 points.
+    assert head.h >= 37.0
+    assert foot.y + foot.h + 12.0 == all.y + all.h
 }

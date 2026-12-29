@@ -1,5 +1,17 @@
-/// `DateInput`: a typed date field with a calendar that opens under it.
+/// `DateInput`: a typed date field with a calendar that opens below or above it.
 namespace cal_ui
+
+priv const PANEL_GAP: f32 = 6.0
+priv const PANEL_PAD: f32 = 12.0
+
+/// Which side of the field the panel opens on.
+@derive(Copy, Eq, Show)
+pub enum PanelSide {
+    /// Below, unless the panel does not fit there and there is more room above.
+    Auto
+    Below
+    Above
+}
 
 /// What the user did in a date input.
 @derive(Eq)
@@ -8,8 +20,10 @@ pub enum DateInputMsg {
     /// The field was left or Enter pressed, so unfinished text is now a mistake.
     Settle
     Toggle
-    /// Open from the keyboard, moving focus to the calendar.
-    Enter
+    /// Open from the keyboard, moving focus to the calendar. Carries what `Placed` does.
+    Enter(f32)
+    /// Where the middle of the field is in the window, from its top. Lets `PanelSide.Auto` choose.
+    Placed(f32)
     Close
     Today
     Clear
@@ -23,6 +37,8 @@ pub struct DateInput {
     /// Show what is wrong with `text`. Off while the user is still typing.
     pub settled: bool = false
     pub calendar: CalendarState
+    /// Last known middle of the field. `.None` until the pointer or focus has reached it.
+    priv field_y: Option<f32> = .None
 }
 
 /// An input holding `value`. With no value its calendar opens on today.
@@ -88,13 +104,13 @@ priv fn panel_config(config: CalendarConfig, id: ui.Id) -> CalendarConfig {
     // The Today button is only there when today may be picked.
     let first = if config.rules.allows(config.today) { "today" } else { "clear" }
     let wired = config.clone()
-    wired.after = id.child("panel").child("foot").child(first)
+    wired.after = id.child("float").child("panel").child("foot").child(first)
     wired
 }
 
 /// Applies `msg`. `id` is where the input is drawn: `ui.key("root").child("due")`.
 pub fn DateInput.on<Msg>(mut s: DateInput, move msg: DateInputMsg, config: CalendarConfig, id: ui.Id, mut cmds: ui.Cmds<Msg>) {
-    let panel = id.child("panel").child("calendar").child("body")
+    let panel = id.child("float").child("panel").child("calendar").child("body")
     let toggle = id.child("field").child("toggle")
     match move msg {
         .Typed(text) => {
@@ -104,7 +120,9 @@ pub fn DateInput.on<Msg>(mut s: DateInput, move msg: DateInputMsg, config: Calen
         }
         .Settle => s.settled = true
         .Toggle => if s.open { s.open = false } else { s.open_calendar(config) }
-        .Enter => {
+        .Placed(y) => s.field_y = .Some(y)
+        .Enter(y) => {
+            s.field_y = .Some(y)
             s.open_calendar(config)
             s.calendar.focus_cursor(panel, panel_config(config, id), mut cmds)
         }
@@ -133,8 +151,8 @@ pub fn DateInput.on<Msg>(mut s: DateInput, move msg: DateInputMsg, config: Calen
     }
 }
 
-/// Draws the input at `key`, `width` points wide. An open calendar overlaps what follows and takes
-/// no space.
+/// Draws the input at `key`, `width` points wide. An open calendar overlaps what is around it, on
+/// the side `config.side` says, and takes no space.
 pub fn date_input(mut v: ui.View<DateInputMsg>, key: str, label: str, s: DateInput, config: CalendarConfig, look: Look, width: f32) {
     date_input_with(mut v, key, label, s, config, look, width) { mut v, day =>
         day_face(mut v, day, look)
@@ -151,7 +169,7 @@ pub fn date_input_with(
     let button_pt = look.field_height - 8.0
     let id = v.scope_id().child(key)
     let wrong = s.problem(config) is .Some(_)
-    v.col(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: look.field_height }, gap: 6.0 }) { mut v =>
+    v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: look.field_height } }) { mut v =>
         let edge = if wrong { look.danger } else if s.open { t.accent } else { t.border }
         let shell = v.style(ui.Style { radius: look.field_radius, bg: .Some(t.surface), border_w: 1.0, border: .Some(edge) })
         v.row("field", ui.Box { style: shell, h: .Fixed { pt: look.field_height }, align: .Center, pad: ui.Insets { left: 2.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
@@ -174,8 +192,9 @@ pub fn date_input_with(
                 v.field("text", "", s.text, ui.FieldSpec { style: text, h: .Fill }) { move text => .Typed(move text) }
                 v.describe_label(label)
                 v.on_key(.Enter, CLEAR_MODS, .Settle)
-                v.on_key(.Down, CLEAR_MODS, .Enter)
-                v.on_input_masked(ui.InputMask.of(.Blur)) { move _e => .Send(.Settle) }
+                v.on_input_masked(ui.InputMask.of(.Blur).with(.Focus).with(.Move).with(.Key)) { move e =>
+                    if e.kind is .Blur { .Send(.Settle) } else { field_input(e, s, config) }
+                }
             }
             let button = v.style(with_focus_edge(ui.Style {
                 radius: look.button_radius
@@ -187,11 +206,52 @@ pub fn date_input_with(
                 v.on_click(.Toggle)
                 calendar_glyph(mut v, if s.open { t.accent } else { t.muted })
             }
-            v.on_key(.Down, CLEAR_MODS, .Enter)
+            v.on_input_masked(ui.InputMask.of(.Focus).with(.Move).with(.Key)) { move e => field_input(e, s, config) }
             v.describe(if s.open { ui.EXPANDED } else { 0u8 }, "")
             v.describe_label("${label}, ${config.words.calendar}")
         }
-        if s.open { panel(mut v, s, config, id, look) { mut v, day => face(mut v, day) } }
+        if s.open {
+            // As tall as the field. Its contents overflow it, down or up.
+            let above = opens_above(mut v, s, config, look)
+            let clear = look.field_height + PANEL_GAP
+            v.col("float", ui.Box { w: .Fill, h: .Fill, justify: if above { .End } else { .Start } }) { mut v =>
+                if !above { v.spacer("clear", .Fill, .Fixed { pt: clear }) }
+                panel(mut v, s, config, id, look) { mut v, day => face(mut v, day) }
+                if above { v.spacer("clear", .Fill, .Fixed { pt: clear }) }
+            }
+        }
+    }
+}
+
+/// Opens on Down, and reports where the field is when that has changed. The field's text and button
+/// share its middle.
+priv fn field_input(e: ui.InputEvent, s: DateInput, config: CalendarConfig) -> ui.Reply<DateInputMsg> {
+    let y = e.rect.y + e.rect.h / 2.0
+    if e.kind is .Key { key, .. } {
+        // The key says where the field is now, which may have scrolled since it took focus.
+        if key == .Down && e.mods == CLEAR_MODS { return .Send(.Enter(y)) }
+        return .Pass
+    }
+    if config.side != .Auto || s.field_y == .Some(y) { return .Pass }
+    .Send(.Placed(y))
+}
+
+/// Height in points of the panel.
+fn panel_height(look: Look) -> f32 { PANEL_PAD * 2.0 + calendar_height(look) + PANEL_GAP + foot_height(look) }
+
+priv fn foot_height(look: Look) -> f32 { line_height(30.0, look.text_pt) }
+
+priv fn opens_above(mut v: ui.View<DateInputMsg>, s: DateInput, config: CalendarConfig, look: Look) -> bool {
+    match config.side {
+        .Above => true
+        .Below => false
+        .Auto => {
+            let .Some(y) = s.field_y else { return false }
+            let edge = look.field_height / 2.0 + PANEL_GAP
+            let room_above = y - edge
+            let room_below = v.height() - y - edge
+            room_below < panel_height(look) && room_above > room_below
+        }
     }
 }
 
@@ -211,7 +271,7 @@ priv fn panel(
         shadow_dy: 8.0
         shadow_alpha: 0.18
     })
-    v.col("panel", ui.Box { style: st, w: .Hug, min_w: calendar_width(config.months, look), h: .Hug, gap: 6.0, pad: ui.Insets.xy(0.0, 12.0) }) { mut v =>
+    v.col("panel", ui.Box { style: st, w: .Hug, min_w: calendar_width(config.months, look), h: .Fixed { pt: panel_height(look) }, gap: PANEL_GAP, pad: ui.Insets.xy(0.0, PANEL_PAD) }) { mut v =>
         v.key(.Escape, CLEAR_MODS, .Close)
         let picked: cal.Selection = if s.value(config) is .Some(date) { .Complete { start: date, end: date } } else { .Empty }
         // Drawn straight into the panel so its ids match the ones `on` focuses.
@@ -239,7 +299,7 @@ priv fn foot_button(mut v: ui.View<DateInputMsg>, key: str, label: str, move msg
     }, t))
     // Measured, so longer words in other languages fit.
     let width = v.measure_text(label, ui.Font.sized(look.text_pt, look.face_medium)) + 28.0
-    v.button_box(key, label, .Fixed { pt: width }, .Fixed { pt: 30.0 }, st, move msg)
+    v.button_box(key, label, .Fixed { pt: width }, .Fixed { pt: foot_height(look) }, st, move msg)
 }
 
 /// A small calendar page. Drawn from boxes because hosts disagree on symbol glyphs.

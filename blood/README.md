@@ -6,7 +6,7 @@ Calendar logic and date controls in [Blood](https://github.com/anomalyco/blood).
 |---|---|
 | `cal` | Month grids, range selection and date limits. No clock, I/O or UI. |
 | `cal_events` | Events that repeat: which days they fall on, conflicts, free time and schedule scores, across time zones. |
-| `cal_ui` | `date_input`, a typed field with a calendar under it, and `calendar`, for one or more months. |
+| `cal_ui` | `date_input`, a typed field with a calendar that opens below or above it, and `calendar`, for one or more months. |
 | `demo` | A trip form that uses both. |
 
 Between them, `cal` and `cal_events` cover the TypeScript core except spans, timelines and the year grid. Events differ in four ways:
@@ -47,6 +47,7 @@ The web build needs `wasm-ld`, and finds the one in a Rust toolchain if there is
 | To change | Use |
 |---|---|
 | Dates allowed | `CalendarConfig.rules`: `min`, `max` and single `blocked` dates. The default allows every date. |
+| Side the calendar opens on | `CalendarConfig.side`: `.Below`, `.Above`, or `.Auto`, the default, which goes above when it does not fit below and there is more room above. Set a side inside anything that scrolls or clips: `.Auto` measures the window |
 | Months shown, first day of the week | `CalendarConfig.months`, `week_start` |
 | Colours, sizes, corners, text size, faces | `Look` |
 | Wording and month, weekday and spoken names | `CalendarConfig.words` |

@@ -29,6 +29,7 @@ jobs:
       solid_changed: ${{ steps.versions.outputs.solid_changed }}
       cal_rules_changed: ${{ steps.versions.outputs.cal_rules_changed }}
       ical_changed: ${{ steps.versions.outputs.ical_changed }}
+      adapters_changed: ${{ steps.versions.outputs.adapters_changed }}
       mcp_changed: ${{ steps.versions.outputs.mcp_changed }}
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +51,7 @@ jobs:
           const fs = require('node:fs');
           const path = require('node:path');
 
-          const packages = ['core', 'models', 'react', 'preact', 'solid', 'cal-rules', 'ical', 'mcp'];
+          const packages = ['core', 'models', 'react', 'preact', 'solid', 'cal-rules', 'ical', 'adapters', 'mcp'];
 
           const head = process.env.HEAD_SHA;
           const before = (() => {
@@ -204,6 +205,16 @@ jobs:
       - name: Publish @daywatch/ical
         if: needs.detect-version-changes.outputs.ical_changed == 'true'
         working-directory: packages/ical
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="latest"
+          if echo "$VERSION" | grep -q "-"; then TAG="alpha"; fi
+          yarn pack -o package.tgz
+          npm publish package.tgz --provenance --access public --tag "$TAG"
+
+      - name: Publish @daywatch/cal-adapters
+        if: needs.detect-version-changes.outputs.adapters_changed == 'true'
+        working-directory: packages/adapters
         run: |
           VERSION=$(node -p "require('./package.json').version")
           TAG="latest"

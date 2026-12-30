@@ -7,7 +7,7 @@
 - daywatch-cal is a headless calendar computation toolkit, not a UI component library.
 - Root workspaces are `packages/*` plus `examples/sandbox`.
 - `blood/` is a separate Blood workspace and the one place that draws UI. It shares only `conformance/fixtures` with the TypeScript.
-- Published packages include: `@daywatch/cal`, `@daywatch/cal-rules`, `@daywatch/cal-models`, `@daywatch/cal-react`, `@daywatch/cal-preact`, `@daywatch/cal-solid`, `@daywatch/ical`, `@daywatch/mcp`.
+- Published packages include: `@daywatch/cal`, `@daywatch/cal-rules`, `@daywatch/cal-models`, `@daywatch/cal-react`, `@daywatch/cal-preact`, `@daywatch/cal-solid`, `@daywatch/ical`, `@daywatch/cal-adapters`, `@daywatch/mcp`.
 
 ## Build and test
 
@@ -21,7 +21,7 @@
 - `@daywatch/cal-rules` owns ingress validation policy for `DateRange` inputs.
 - `@daywatch/cal-models` owns framework-neutral derived models and controllers built on core.
 - React/Preact/Solid packages are thin adapter layers over core/models.
-- `@daywatch/ical` and `@daywatch/mcp` are ingestion/integration surfaces.
+- `@daywatch/ical`, `@daywatch/cal-adapters`, and `@daywatch/mcp` are ingestion/integration surfaces.
 
 ## Behavior to preserve
 

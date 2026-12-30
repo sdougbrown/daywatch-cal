@@ -22,7 +22,7 @@ C_DIM="\033[38;5;243m"
 C_BOLD="\033[1m"
 C_RESET="\033[0m"
 
-ALL_PACKAGES=(core ical mcp models preact react solid)
+ALL_PACKAGES=(core ical adapters mcp models preact react solid)
 DRY_RUN=false
 MODE=""
 VERSION=""
@@ -129,6 +129,7 @@ pkg_full_name() {
     preact) echo "@daywatch/cal-preact" ;;
     solid)  echo "@daywatch/cal-solid" ;;
     ical)   echo "@daywatch/ical" ;;
+    adapters) echo "@daywatch/cal-adapters" ;;
     mcp)    echo "@daywatch/mcp" ;;
     *)      echo -e "  ${C_RED}unknown package: $1${C_RESET}" >&2; exit 1 ;;
   esac

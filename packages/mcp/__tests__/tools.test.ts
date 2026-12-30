@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { DateRange } from '@daywatch/cal';
+import type { GCalEvent, MsftGraphEvent } from '@daywatch/cal-adapters';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it } from 'vitest';
 
-import type { GCalEvent, MsftGraphEvent } from '../src/adapters/types.js';
 import { handleToolCall } from '../src/server.js';
 import { CalendarSession } from '../src/state.js';
 

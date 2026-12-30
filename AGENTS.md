@@ -29,6 +29,7 @@
 - Preserve `DateRange` semantics and recurrence behavior in `@daywatch/cal` unless a change is intentional and documented.
 - Keep adapter packages thin and avoid re-implementing core logic in framework wrappers.
 - Treat `@daywatch/cal-rules` as canonical input-validation policy, not per-consumer ad hoc checks.
+- Keep MCP surfaces (for example `@daywatch/mcp`) consolidated behind action enums instead of one tool per operation. Validate their inputs against the umpire spec so missing or invalid fields produce actionable feedback.
 
 ## Contributor notes
 

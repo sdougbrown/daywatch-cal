@@ -1,4 +1,4 @@
-import { toIanaTimezone } from '../../src/adapters/windows-timezones.js';
+import { toIanaTimezone } from '../src/windows-timezones.js';
 
 describe('toIanaTimezone', () => {
   it('maps common Windows timezone names to IANA', () => {

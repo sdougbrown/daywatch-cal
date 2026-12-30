@@ -558,6 +558,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@daywatch/cal-adapters@workspace:^, @daywatch/cal-adapters@workspace:packages/adapters":
+  version: 0.0.0-use.local
+  resolution: "@daywatch/cal-adapters@workspace:packages/adapters"
+  dependencies:
+    "@daywatch/cal": "workspace:^"
+    vitest: "npm:^4.1.5"
+  languageName: unknown
+  linkType: soft
+
 "@daywatch/cal-models@workspace:^, @daywatch/cal-models@workspace:packages/models":
   version: 0.0.0-use.local
   resolution: "@daywatch/cal-models@workspace:packages/models"
@@ -650,6 +659,7 @@ __metadata:
   resolution: "@daywatch/mcp@workspace:packages/mcp"
   dependencies:
     "@daywatch/cal": "workspace:^"
+    "@daywatch/cal-adapters": "workspace:^"
     "@daywatch/cal-models": "workspace:^"
     "@daywatch/cal-rules": "workspace:^"
     "@daywatch/ical": "workspace:^"

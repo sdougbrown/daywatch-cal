@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@daywatch/cal": "workspace:^",
+    "@daywatch/cal-adapters": "workspace:^",
     "@daywatch/cal-models": "workspace:^",
     "@daywatch/cal-rules": "workspace:^",
     "@daywatch/ical": "workspace:^",

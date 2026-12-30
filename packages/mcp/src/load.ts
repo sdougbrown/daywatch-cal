@@ -1,11 +1,10 @@
 import { readFileSync, statSync } from 'node:fs';
 import { formatDate, type DateRange } from '@daywatch/cal';
+import { gcalEventsToDateRanges, msftEventsToDateRanges } from '@daywatch/cal-adapters';
+import type { GCalEvent, MsftGraphEvent } from '@daywatch/cal-adapters';
 import { validateRanges } from '@daywatch/cal-rules';
 import { detectDataWindow, parseICS } from '@daywatch/ical';
 
-import { gcalEventsToDateRanges } from './adapters/gcal.js';
-import { msftEventsToDateRanges } from './adapters/msft.js';
-import type { GCalEvent, MsftGraphEvent } from './adapters/types.js';
 import { filterBlockingRangeIssues } from './dispatch.js';
 import { ensureIcsBody, fetchFeedText, MAX_FEED_BYTES, parseFeedUrl } from './feed.js';
 import { collectUniqueLabels, parseDateArgument } from './inventory.js';

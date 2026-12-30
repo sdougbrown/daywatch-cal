@@ -1,10 +1,6 @@
 import { RangeEvaluator } from '@daywatch/cal';
-import type { GCalEvent } from '../../src/adapters/types.js';
-import {
-  gcalEventToDateRange,
-  gcalEventsToDateRanges,
-  isBlockingEvent,
-} from '../../src/adapters/gcal.js';
+import type { GCalEvent } from '../src/types.js';
+import { gcalEventToDateRange, gcalEventsToDateRanges, isBlockingEvent } from '../src/gcal.js';
 
 const acceptedTimed: GCalEvent = {
   id: 'evt_001_20260330T163000Z',

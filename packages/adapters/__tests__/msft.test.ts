@@ -1,10 +1,6 @@
 import { RangeEvaluator } from '@daywatch/cal';
-import type { MsftGraphEvent } from '../../src/adapters/types.js';
-import {
-  isBlockingMsftEvent,
-  msftEventToDateRange,
-  msftEventsToDateRanges,
-} from '../../src/adapters/msft.js';
+import type { MsftGraphEvent } from '../src/types.js';
+import { isBlockingMsftEvent, msftEventToDateRange, msftEventsToDateRanges } from '../src/msft.js';
 
 const normalMeeting: MsftGraphEvent = {
   id: 'msft_001',

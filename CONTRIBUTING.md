@@ -41,6 +41,7 @@ Use package scripts via `yarn workspace`:
 | Preact adapter tests | `yarn workspace @daywatch/cal-preact test` |
 | Solid adapter tests | `yarn workspace @daywatch/cal-solid test` |
 | iCal adapter tests | `yarn workspace @daywatch/ical test` |
+| Calendar adapter tests | `yarn workspace @daywatch/cal-adapters test` |
 | MCP server tests | `yarn workspace @daywatch/mcp test` |
 
 ## Never

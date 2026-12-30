@@ -13,6 +13,7 @@ Headless calendar state management for modern web and mobile apps. A spiritual s
 | [`@daywatch/cal-preact`](packages/preact) | Headless Preact hooks with the same shape as the React adapter, backed by `@daywatch/cal-models`. | [![npm](https://img.shields.io/npm/v/@daywatch/cal-preact)](https://www.npmjs.com/package/@daywatch/cal-preact) |
 | [`@daywatch/cal-solid`](packages/solid) | Solid `create*` primitives backed by `@daywatch/cal-models`, exposing reactive accessors instead of hooks. | [![npm](https://img.shields.io/npm/v/@daywatch/cal-solid)](https://www.npmjs.com/package/@daywatch/cal-solid) |
 | [`@daywatch/ical`](packages/ical) | Browser-compatible .ics parsing adapter. Planned — types stubbed. | [![npm](https://img.shields.io/npm/v/@daywatch/ical)](https://www.npmjs.com/package/@daywatch/ical) |
+| [`@daywatch/cal-adapters`](packages/adapters) | Google Calendar and Microsoft Graph event adapters. Converts provider event payloads into `DateRange[]`. | [![npm](https://img.shields.io/npm/v/@daywatch/cal-adapters)](https://www.npmjs.com/package/@daywatch/cal-adapters) |
 | [`blood/`](blood/) | Experimental. The month grid and date selection in [Blood](https://github.com/anomalyco/blood), with a date input and calendar for its `ui` toolkit. | n/a |
 | [`examples/`](examples/) | Copy-paste-ready example components for React, Preact, and Solid. Includes an interactive sandbox. | n/a |
 

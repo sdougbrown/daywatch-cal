@@ -99,6 +99,8 @@ The fundamental data model. Defines a set of dates and/or times using explicit v
 - `everyWeekday` — days of week (0=Sun, 6=Sat)
 - `everyDate` — days of month (1-31)
 - `everyMonth` — months (1-12)
+- `everyDays` — positive integer interval in calendar days. Omit it or set it to `1` for no restriction.
+- `dayAnchor` — optional `YYYY-MM-DD` date for day 0 of `everyDays`. Defaults to `1970-01-01`.
 - `everyWeeks` — recurrence interval in weeks; values greater than 1 select every Nth week. `1` or absent is a no-op.
 - `weekAnchor` — optional `YYYY-MM-DD` anchor for `everyWeeks`; the week containing it (aligned to its Monday) is week 0. Defaults to the week containing 1969-12-29.
 - `fromDate` / `toDate` — date bounds
@@ -109,6 +111,8 @@ The fundamental data model. Defines a set of dates and/or times using explicit v
 - `startTime` / `endTime` / `repeatEvery` / `duration` — interval-based
 
 Day and time fields combine as AND: `everyWeekday: [1,3,5]` + `everyHour: [9,17]` means "9am and 5pm on Mon/Wed/Fri." `everyWeeks` joins the same AND: `everyWeeks: 2` with `everyWeekday: [1]` means "every other Monday," counted from the anchor week. Active weeks match every day, minus any exclusions or bounds.
+
+For example, `{ everyDays: 3, dayAnchor: '2026-01-05' }` matches January 2, 5, 8, and so on. The anchor sets the rhythm, not a lower bound. Use `fromDate` to set the first eligible day. Other selectors (including `everyWeeks`), bounds, and exclusions narrow the matches without restarting the count. `fixedBetween: true` or a non-empty `dates` list bypasses both intervals.
 
 `weekIndex()` exposes the same Monday-aligned calculation used for `everyWeeks`:
 
@@ -163,6 +167,8 @@ This library carries identifiers (`rangeId`, `sourceId`), not colors or CSS. You
 ### Functions
 
 - **`scoreSchedule()`** — Schedule quality metrics
+- **`dayIndex(date, anchor?)`** — Signed calendar days since the anchor (default `1970-01-01`), unaffected by daylight saving time
+- **`getActiveDayInterval(range)`** — Day interval the evaluator applies, or `undefined` if inactive
 - **`weekIndex()`** — Signed Monday-aligned week index for a date, with an optional anchor date (default week 0: 1969-12-29)
 - **`resolveDisplayType()`** — Auto-resolve display hints based on range type and view fidelity
 - **`fromDateRange()`** / **`expandToEvents()`** — Convert ranges to normalized `CalendarEvent[]`

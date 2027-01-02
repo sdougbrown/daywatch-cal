@@ -66,6 +66,15 @@ pub(crate) fn date_range(from: NaiveDate, to: NaiveDate) -> Vec<NaiveDate> {
     dates
 }
 
+/// Signed calendar days from the anchor, defaulting to 1970-01-01.
+pub(crate) fn day_index(date: &str, anchor: Option<&str>) -> Option<i64> {
+    let anchor = match anchor {
+        Some(anchor) => parse_date(anchor)?,
+        None => NaiveDate::from_ymd_opt(1970, 1, 1)?,
+    };
+    Some((parse_date(date)? - anchor).num_days())
+}
+
 fn epoch_week_index(date: &str) -> Option<i64> {
     let date = parse_date(date)?;
     let epoch_monday = NaiveDate::from_ymd_opt(1969, 12, 29)?;
@@ -180,6 +189,16 @@ mod tests {
     #[test]
     fn test_days_in_month_december() {
         assert_eq!(days_in_month(2026, 12), 31);
+    }
+
+    #[test]
+    fn test_day_index_counts_signed_civil_days() {
+        assert_eq!(day_index("1970-01-01", None), Some(0));
+        assert_eq!(day_index("1969-12-31", None), Some(-1));
+        assert_eq!(day_index("2024-02-28", Some("2024-03-01")), Some(-2));
+        assert_eq!(day_index("2026-03-09", Some("2026-03-07")), Some(2));
+        assert_eq!(day_index("2026-02-29", None), None);
+        assert_eq!(day_index("2026-01-01", Some("invalid")), None);
     }
 
     #[test]

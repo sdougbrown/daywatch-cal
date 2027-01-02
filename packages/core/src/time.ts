@@ -157,6 +157,11 @@ export function getDayOfWeek(dateStr: string): number {
   return new Date(year, month, day).getDay();
 }
 
+/** Signed calendar days since `anchor` (default 1970-01-01), using UTC date-only strings. */
+export function dayIndex(date: string, anchor?: string): number {
+  return (Date.parse(date) - (anchor === undefined ? 0 : Date.parse(anchor))) / MS_PER_DAY;
+}
+
 const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
 const EPOCH_WEEK_MONDAY = Date.parse('1969-12-29');
 

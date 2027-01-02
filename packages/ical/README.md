@@ -41,6 +41,7 @@ Parses `.ics` text into `DateRange[]` within a time window.
 
 - Single-day, timed, and multi-day VEVENTs become native daywatch-cal ranges
 - Simple RRULEs map directly to recurrence fields like `everyWeekday`, `everyDate`, and `everyMonth`
+- `FREQ=DAILY;INTERVAL=n` with `n > 1` maps to `everyDays: n` and uses the `DTSTART` date as `dayAnchor`
 - Complex RRULEs are expanded to explicit `dates` within the requested window
 - `EXDATE` values become `exceptDates`
 
@@ -50,6 +51,7 @@ Exports `DateRange[]` back to `.ics` format.
 
 - Writes a valid `VCALENDAR` wrapper
 - Generates `VEVENT` entries for single events, spans, and supported recurrence patterns
+- Exports `everyDays` as `FREQ=DAILY;INTERVAL=n` from the first in-phase day on or after `fromDate`. Skips with a warning if `fromDate` is missing, no such date fits the bounds, or the interval is combined with another day selector or sub-day recurrence.
 - Exports every-N-week recurrences as `FREQ=WEEKLY;INTERVAL=n`, starting at the first matching date on or after `fromDate` so the interval phase matches the range
 - Skips, with a warning, week intervals combined with `everyDate`, `everyMonth`, or sub-day recurrence (`everyHour` or `repeatEvery`)
 - Preserves timezones, `EXDATE` values, and optional calendar metadata such as `calendarName`

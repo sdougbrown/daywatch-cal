@@ -1,0 +1,44 @@
+{
+  "description": "Every third day restricted to Mondays and Thursdays",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Day interval",
+    "everyDays": 3,
+    "dayAnchor": "2026-01-05",
+    "everyWeekday": [1, 4]
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-05",
+      "expected": true
+    },
+    {
+      "date": "2026-01-08",
+      "expected": true
+    },
+    {
+      "date": "2026-01-11",
+      "expected": false
+    },
+    {
+      "date": "2026-01-12",
+      "expected": false
+    },
+    {
+      "date": "2026-01-26",
+      "expected": true
+    },
+    {
+      "date": "2026-01-29",
+      "expected": true
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-05",
+      "to": "2026-01-29",
+      "expectedDates": ["2026-01-05", "2026-01-08", "2026-01-26", "2026-01-29"]
+    }
+  ]
+}

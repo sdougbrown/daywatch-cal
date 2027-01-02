@@ -35,6 +35,32 @@ test "a listed day that is excluded is not expanded" {
     assert r.days_between(d("2026-04-01")?, d("2026-04-05")?) == [d("2026-04-01")?]
 }
 
+test "day intervals count both ways from the anchor" {
+    let p = cal_events.Pattern { days: 3, day_anchor: .Some(d("2026-01-05")?) }
+    assert p.matches(d("2026-01-02")?)
+    assert !p.matches(d("2026-01-04")?)
+    assert p.matches(d("2026-01-05")?)
+    assert !p.matches(d("2026-01-06")?)
+    assert p.matches(d("2026-01-08")?)
+}
+
+test "day intervals default to civil day zero" {
+    assert std.time.days_from_civil(d("1970-01-01")?) == 0
+    let p = cal_events.Pattern { days: 2 }
+    assert p.matches(d("1969-12-30")?)
+    assert !p.matches(d("1970-01-02")?)
+    assert p.matches(d("1970-01-03")?)
+}
+
+test "day intervals intersect weekdays and week intervals" {
+    let anchor = d("2026-01-05")?
+    let p = cal_events.Pattern { days: 3, day_anchor: .Some(anchor), weekdays: [.Mon], weeks: 2, week_anchor: .Some(anchor) }
+    assert p.matches(anchor)
+    assert !p.matches(d("2026-01-08")?)
+    assert !p.matches(d("2026-01-19")?)
+    assert !p.matches(d("2026-01-26")?)
+}
+
 test "weeks before the anchor keep the same rhythm" {
     let r = cal_events.DateRange { id: "r", label: "", days: .Repeating(cal_events.Pattern { weekdays: [.Sun], weeks: 3, week_anchor: .Some(d("2026-01-05")?) }) }
     assert r.days_between(d("2025-12-01")?, d("2026-02-05")?) == [d("2025-12-21")?, d("2026-01-11")?, d("2026-02-01")?]

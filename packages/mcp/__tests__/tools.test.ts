@@ -370,6 +370,50 @@ describe('handleToolCall (action-enum toolset)', () => {
       });
     });
 
+    it('summarizes day intervals and counts anchored occurrences within the inspection window', async () => {
+      const session = new CalendarSession('UTC');
+      const range = { id: 'third', label: 'Third day', everyDays: 3, dayAnchor: '2026-01-05' };
+      session.loadCalendar(
+        'work',
+        [
+          range,
+          {
+            ...range,
+            id: 'combined',
+            everyWeeks: 2,
+            weekAnchor: '2026-01-05',
+            everyWeekday: [1, 4],
+          },
+          { ...range, id: 'listed', dates: ['2026-01-06'] },
+          { ...range, id: 'noop', everyDays: 1, everyWeekday: [5] },
+        ],
+        'ranges',
+      );
+      const result = await handleToolCall(session, 'inspect', {
+        action: 'ranges',
+        count_within: { from: '2026-01-02', to: '2026-01-09' },
+      });
+      expect(result.isError).toBeUndefined();
+      const { ranges } = parseJsonContent<{
+        ranges: Array<{ range_id: string; recurrence_summary?: string }>;
+      }>(result);
+      expect(ranges.find((row) => row.range_id === 'third')).toMatchObject({
+        recurrence_summary: 'every 3 days',
+        unbounded: true,
+        occurrence_count: 3,
+      });
+      expect(ranges.find((row) => row.range_id === 'combined')).toMatchObject({
+        recurrence_summary: 'every 3 days and every 2 weeks on Mon, Thu',
+        occurrence_count: 2,
+      });
+      expect(ranges.find((row) => row.range_id === 'listed')).not.toHaveProperty(
+        'recurrence_summary',
+      );
+      expect(ranges.find((row) => row.range_id === 'noop')?.recurrence_summary).toBe(
+        'weekly on Fri',
+      );
+    });
+
     it('lists ranges with series grouping, week-interval summaries, transparency, and count_within', async () => {
       const session = new CalendarSession('UTC');
       session.loadCalendar(

@@ -67,6 +67,8 @@ export const RANGE_KEYS = [
   'everyDate',
   'everyWeekday',
   'everyMonth',
+  'everyDays',
+  'dayAnchor',
   'everyWeeks',
   'weekAnchor',
   'everyHour',
@@ -99,6 +101,8 @@ export const rangeInputUmp = umpire({
     everyDate: { isEmpty: isEmptyArrayLike },
     everyWeekday: { isEmpty: isEmptyArrayLike },
     everyMonth: { isEmpty: isEmptyArrayLike },
+    everyDays: { isEmpty: (value) => value === undefined },
+    dayAnchor: { isEmpty: (value) => value === undefined },
     everyWeeks: { isEmpty: (value) => value === undefined },
     weekAnchor: { isEmpty: (value) => value === undefined },
 
@@ -213,6 +217,12 @@ export const rangeInputUmp = umpire({
       { reason: 'everyMonth is ignored when fixedBetween is true' },
     ),
     fairWhen(
+      'everyDays',
+      (everyDays, values) =>
+        values.fixedBetween !== true || !isPositiveInteger(everyDays) || everyDays === 1,
+      { reason: 'everyDays is ignored when fixedBetween is true' },
+    ),
+    fairWhen(
       'everyWeeks',
       (everyWeeks, values) =>
         values.fixedBetween !== true || !isPositiveInteger(everyWeeks) || everyWeeks === 1,
@@ -307,6 +317,14 @@ export const rangeInputUmp = umpire({
           ? false
           : value.every((item) => Number.isInteger(item) && item >= 1 && item <= 12),
       error: 'everyMonth must be integers 1-12',
+    },
+    everyDays: {
+      validator: isPositiveInteger,
+      error: 'everyDays must be a positive integer',
+    },
+    dayAnchor: {
+      validator: isValidDateString,
+      error: 'dayAnchor must be YYYY-MM-DD',
     },
     everyWeeks: {
       validator: isPositiveInteger,

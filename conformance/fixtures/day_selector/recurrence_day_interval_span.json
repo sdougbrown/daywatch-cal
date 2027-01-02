@@ -1,0 +1,56 @@
+{
+  "description": "An active day interval selects separate overnight shifts",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Day interval",
+    "everyDays": 3,
+    "dayAnchor": "2026-01-05",
+    "fromDate": "2026-01-05",
+    "toDate": "2026-01-10",
+    "startTime": "20:00",
+    "endTime": "06:00",
+    "duration": 600
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-05",
+      "expected": true
+    },
+    {
+      "date": "2026-01-06",
+      "expected": false
+    },
+    {
+      "date": "2026-01-07",
+      "expected": false
+    },
+    {
+      "date": "2026-01-08",
+      "expected": true
+    },
+    {
+      "date": "2026-01-09",
+      "expected": false
+    }
+  ],
+  "timeSlots": [
+    {
+      "date": "2026-01-08",
+      "expected": [
+        {
+          "startTime": "20:00",
+          "endTime": "06:00",
+          "duration": 600
+        }
+      ]
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-05",
+      "to": "2026-01-10",
+      "expectedDates": ["2026-01-05", "2026-01-08"]
+    }
+  ]
+}

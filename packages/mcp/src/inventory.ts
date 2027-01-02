@@ -1,5 +1,6 @@
 import {
   formatDate,
+  getActiveDayInterval,
   getActiveWeekInterval,
   isFreeRange,
   parseDate,
@@ -235,10 +236,14 @@ export function buildRecurrenceSummary(range: DateRange): string | undefined {
   const weekdays = range.everyWeekday?.length
     ? range.everyWeekday.map((day) => weekdayLabels[day] ?? String(day)).join(', ')
     : undefined;
+  const dayInterval = getActiveDayInterval(range);
   const weekInterval = getActiveWeekInterval(range);
 
-  if (weekInterval !== undefined) {
-    const intervalLabel = `every ${weekInterval} weeks`;
+  if (dayInterval !== undefined || weekInterval !== undefined) {
+    const intervals: string[] = [];
+    if (dayInterval !== undefined) intervals.push(`every ${dayInterval} days`);
+    if (weekInterval !== undefined) intervals.push(`every ${weekInterval} weeks`);
+    const intervalLabel = intervals.join(' and ');
 
     if (weekdays) {
       return `${intervalLabel} on ${weekdays}`;
@@ -293,6 +298,7 @@ export function hasRecurrencePattern(range: DateRange): boolean {
     range.everyDate?.length ||
     range.everyMonth?.length ||
     range.everyHour?.length ||
+    getActiveDayInterval(range) !== undefined ||
     getActiveWeekInterval(range) !== undefined,
   );
 }

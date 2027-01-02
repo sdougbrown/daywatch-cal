@@ -53,6 +53,14 @@ export interface DateRange {
   /** Months (1-12), e.g. [6, 12] for June and December */
   everyMonth?: number[];
   /**
+   * Positive integer interval in calendar days. Values greater than 1 select
+   * days whose signed `dayIndex` is a multiple of the interval, AND-combined
+   * with other day-level filters. Absent or 1 is a no-op.
+   */
+  everyDays?: number;
+  /** Day 0 (YYYY-MM-DD) for `everyDays`. Defaults to 1970-01-01. Ignored without an active interval. */
+  dayAnchor?: string;
+  /**
    * Recurrence interval in weeks. Values greater than 1 select every Nth week
    * (AND-combined with the other day-level filters); absent or 1 is a no-op.
    * Active weeks are those whose Monday-aligned week index (see `weekIndex`)

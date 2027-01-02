@@ -32,7 +32,12 @@ export type {
 } from './types.js';
 
 // Core classes
-export { RangeEvaluator, getActiveWeekInterval, isFreeRange } from './evaluator.js';
+export {
+  RangeEvaluator,
+  getActiveDayInterval,
+  getActiveWeekInterval,
+  isFreeRange,
+} from './evaluator.js';
 export { CalendarGrid } from './grid.js';
 export { TimelineGrid, computeEventPositions } from './timeline.js';
 export { YearGrid } from './yearGrid.js';
@@ -56,6 +61,7 @@ export {
   parseDate,
   formatDate,
   getDayOfWeek,
+  dayIndex,
   weekIndex,
   daysInMonth,
   dateRange,

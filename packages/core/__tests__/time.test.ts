@@ -1,4 +1,4 @@
-import { weekIndex } from '../src/index.js';
+import { dayIndex, weekIndex } from '../src/index.js';
 import {
   parseTime,
   formatTime,
@@ -99,6 +99,21 @@ describe('time utilities', () => {
       expect(getDayOfWeek('2026-03-21')).toBe(6);
       // 2026-03-23 is a Monday
       expect(getDayOfWeek('2026-03-23')).toBe(1);
+    });
+  });
+
+  describe('dayIndex', () => {
+    it('counts signed days from 1970-01-01 by default', () => {
+      expect(dayIndex('1969-12-31')).toBe(-1);
+      expect(dayIndex('1970-01-01')).toBe(0);
+      expect(dayIndex('1970-01-04')).toBe(3);
+    });
+
+    it('counts civil days across leap days, DST changes and early years', () => {
+      expect(dayIndex('2024-02-28', '2024-03-01')).toBe(-2);
+      expect(dayIndex('2026-03-09', '2026-03-07')).toBe(2);
+      expect(dayIndex('2026-11-02', '2026-10-31')).toBe(2);
+      expect(dayIndex('0100-01-01', '0099-12-31')).toBe(1);
     });
   });
 

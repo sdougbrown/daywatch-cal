@@ -1,4 +1,4 @@
-import { RangeEvaluator } from '../src/evaluator.js';
+import { RangeEvaluator, getActiveDayInterval } from '../src/index.js';
 import type { DateRange } from '../src/types.js';
 
 // Use a fixed timezone for deterministic tests
@@ -284,6 +284,94 @@ describe('RangeEvaluator', () => {
         const to = new Date(2028, 11, 31);
         const occurrences = utcEvaluator.expand(range, from, to);
         expect(occurrences).toHaveLength(0);
+      });
+    });
+  });
+
+  describe('everyDays — every Nth day recurrence', () => {
+    const interval = { everyDays: 3, dayAnchor: '2026-01-05' };
+
+    it('selects multiples on both sides of the anchor', () => {
+      const range = makeRange(interval);
+      expect(getActiveDayInterval(range)).toBe(3);
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-01', '2026-01-09')).toEqual([
+        '2026-01-02',
+        '2026-01-05',
+        '2026-01-08',
+      ]);
+      expect(utcEvaluator.isDateInRange('2026-01-02', range)).toBe(true);
+      expect(utcEvaluator.isDateInRange('2026-01-04', range)).toBe(false);
+    });
+
+    it('uses epoch day zero with no anchor and an empty dates list', () => {
+      const range = makeRange({ everyDays: 2, dates: [] });
+      expect(utcEvaluator.getMatchingDates(range, '1969-12-30', '1970-01-04')).toEqual([
+        '1969-12-30',
+        '1970-01-01',
+        '1970-01-03',
+      ]);
+    });
+
+    it('intersects day and week intervals with weekday, date and month filters', () => {
+      const range = makeRange({
+        ...interval,
+        everyWeeks: 2,
+        weekAnchor: '2026-01-05',
+        everyWeekday: [1, 4],
+        everyDate: [5, 8, 19, 22, 26],
+        everyMonth: [1],
+      });
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-01', '2026-02-28')).toEqual([
+        '2026-01-05',
+        '2026-01-08',
+      ]);
+      expect(utcEvaluator.isDateInRange('2026-01-19', range)).toBe(false);
+      expect(utcEvaluator.isDateInRange('2026-01-26', range)).toBe(false);
+    });
+
+    it('keeps the phase across bounds and exclusions', () => {
+      const range = makeRange({
+        ...interval,
+        fromDate: '2026-01-06',
+        toDate: '2026-01-17',
+        exceptDates: ['2026-01-08'],
+        exceptBetween: [['2026-01-10', '2026-01-14']],
+      });
+      expect(utcEvaluator.getMatchingDates(range, '2026-01-01', '2026-01-25')).toEqual([
+        '2026-01-17',
+      ]);
+    });
+
+    it('ignores inactive intervals and respects fixed and explicit selections', () => {
+      for (const overrides of [
+        { dayAnchor: interval.dayAnchor },
+        { ...interval, everyDays: 1 },
+        { ...interval, fixedBetween: true },
+        { ...interval, dates: ['2026-01-06'] },
+      ]) {
+        const range = makeRange(overrides);
+        expect(getActiveDayInterval(range)).toBeUndefined();
+        expect(utcEvaluator.isDateInRange('2026-01-06', range)).toBe(true);
+      }
+    });
+
+    it('expands overnight occurrences rather than a continuous span only for active intervals', () => {
+      const range = makeRange({
+        ...interval,
+        fromDate: '2026-01-05',
+        toDate: '2026-01-10',
+        startTime: '20:00',
+        duration: 600,
+      });
+      expect(utcEvaluator.expand(range, new Date(2026, 0, 5), new Date(2026, 0, 10))).toMatchObject(
+        [
+          { date: '2026-01-05', startTime: '20:00', endDate: '2026-01-06' },
+          { date: '2026-01-08', startTime: '20:00', endDate: '2026-01-09' },
+        ],
+      );
+      expect(utcEvaluator.getTimeSlots('2026-01-08', { ...range, everyDays: 1 })[0]).toMatchObject({
+        startTime: '00:00',
+        endTime: '24:00',
       });
     });
   });

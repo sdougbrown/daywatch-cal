@@ -1,6 +1,50 @@
 import { validateRangeCreate, validateRangePatch, validateRanges } from '../src/index.js';
 
 describe('@daywatch/cal-rules', () => {
+  describe('day intervals', () => {
+    const range = { id: 'r1', label: 'Every third day' };
+
+    test('preserves day intervals and anchors on strict create and patch', () => {
+      const options = { mode: 'strict' as const };
+      const recurring = { ...range, everyDays: 3, dayAnchor: '2028-02-29' };
+      expect(validateRangeCreate(recurring, options)).toEqual({
+        ok: true,
+        candidate: recurring,
+        issues: [],
+      });
+      expect(validateRangePatch(range, { everyDays: 3 }, options)).toEqual({
+        ok: true,
+        candidate: { ...range, everyDays: 3 },
+        issues: [],
+      });
+    });
+
+    test.each([0, -1, 1.5, '2', null])('rejects day interval %j', (everyDays) => {
+      expect(validateRangeCreate({ ...range, everyDays }).issues).toEqual([
+        expect.objectContaining({ field: 'everyDays', code: 'invalid' }),
+      ]);
+    });
+
+    test.each(['2026-02-29', '2026-01-05T00:00:00Z', '', null])(
+      'rejects day anchor %j even without an interval',
+      (dayAnchor) => {
+        expect(validateRangeCreate({ ...range, dayAnchor }).issues).toEqual([
+          expect.objectContaining({ field: 'dayAnchor', code: 'invalid' }),
+        ]);
+      },
+    );
+
+    test('flags only active day intervals as foul with fixedBetween', () => {
+      const fixed = { ...range, fixedBetween: true, fromDate: '2026-01-05', toDate: '2026-01-19' };
+      expect(validateRangeCreate({ ...fixed, everyDays: 2 }).issues).toEqual([
+        expect.objectContaining({ field: 'everyDays', code: 'foul' }),
+      ]);
+      expect(validateRangeCreate({ ...fixed, everyDays: 1, dayAnchor: '2026-01-05' }).ok).toBe(
+        true,
+      );
+    });
+  });
+
   describe('week intervals', () => {
     const range = { id: 'r1', label: 'Fortnightly' };
 

@@ -1,4 +1,4 @@
-import { getActiveWeekInterval, type DateRange } from '@daywatch/cal';
+import { getActiveDayInterval, getActiveWeekInterval, type DateRange } from '@daywatch/cal';
 import ICAL from 'ical.js';
 
 import { ALL_WEEKDAYS, ICAL_TO_RANGE_WEEKDAY, RANGE_TO_ICAL_WEEKDAY } from './constants.js';
@@ -9,7 +9,7 @@ type Time = InstanceType<typeof ICAL.Time>;
 
 type DateRangeRuleFields = Pick<
   DateRange,
-  'fromDate' | 'toDate' | 'everyWeekday' | 'everyDate' | 'everyMonth'
+  'fromDate' | 'toDate' | 'everyDays' | 'dayAnchor' | 'everyWeekday' | 'everyDate' | 'everyMonth'
 >;
 
 export interface MapRRuleSuccess {
@@ -109,7 +109,9 @@ export function mapRRuleToDateRangeFields(rule: Recur, dtstart: Time): MapRRuleR
         supported: true,
         fields: {
           ...baseFields,
-          everyWeekday: [...ALL_WEEKDAYS],
+          ...(rule.interval > 1
+            ? { everyDays: rule.interval, dayAnchor: formatTimeAsDate(dtstart) }
+            : { everyWeekday: [...ALL_WEEKDAYS] }),
         },
       };
     }
@@ -235,6 +237,7 @@ function getUntilTime(range: DateRange): Time {
 }
 
 export function buildRRuleFromDateRange(range: DateRange): Recur | null {
+  const dayInterval = getActiveDayInterval(range);
   const weekInterval = getActiveWeekInterval(range);
   let data: Parameters<typeof ICAL.Recur.fromData>[0] | null = null;
 
@@ -242,6 +245,8 @@ export function buildRRuleFromDateRange(range: DateRange): Recur | null {
     data = {
       freq: 'DAILY',
     };
+  } else if (dayInterval !== undefined) {
+    data = { freq: 'DAILY', interval: dayInterval };
   } else if (range.everyDate?.length) {
     data = {
       freq: 'MONTHLY',

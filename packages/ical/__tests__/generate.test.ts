@@ -251,6 +251,88 @@ describe('generateICS', () => {
     expect(event.getFirstProperty('transp')).toBeNull();
   });
 
+  describe('every Nth day', () => {
+    const window = { from: new Date(2026, 0, 1), to: new Date(2026, 0, 31) };
+    const range: DateRange = {
+      id: 'third-day',
+      label: 'Every third day',
+      everyDays: 3,
+      dayAnchor: '2026-01-05',
+      fromDate: '2026-01-06',
+      toDate: '2026-01-20',
+    };
+
+    it('round-trips the first in-phase date, interval, bounds and exclusions', () => {
+      const original = {
+        ...range,
+        exceptDates: ['2026-01-11'],
+        exceptBetween: [['2026-01-13', '2026-01-15']],
+      } satisfies DateRange;
+      const ics = generateICS([original]);
+      expect(ics).toContain('DTSTART;VALUE=DATE:20260108');
+      expect(ics).toContain('RRULE:FREQ=DAILY;INTERVAL=3;UNTIL=20260120');
+      const [parsed] = parseICS(ics, window);
+      expect(parsed).toMatchObject({
+        everyDays: 3,
+        dayAnchor: '2026-01-08',
+        fromDate: '2026-01-08',
+        toDate: '2026-01-20',
+      });
+      expect(
+        new RangeEvaluator('UTC').getMatchingDates(parsed, '2026-01-01', '2026-01-31'),
+      ).toEqual(['2026-01-08', '2026-01-17', '2026-01-20']);
+      expect(generateICS([parsed])).toContain('RRULE:FREQ=DAILY;INTERVAL=3;UNTIL=20260120');
+    });
+
+    it('preserves pre-anchor timed occurrences and the default epoch phase', () => {
+      const ics = generateICS([
+        { ...range, fromDate: '2026-01-01', startTime: '09:00', duration: 60 },
+      ]);
+      expect(ics).toContain('DTSTART:20260102T090000');
+      expect(ics).toContain('DTEND:20260102T100000');
+      expect(parseICS(ics, window)[0]).toMatchObject({
+        everyDays: 3,
+        dayAnchor: '2026-01-02',
+        startTime: '09:00',
+      });
+      expect(
+        generateICS([{ id: 'epoch', label: 'Epoch', everyDays: 3, fromDate: '1970-01-02' }]),
+      ).toContain('DTSTART;VALUE=DATE:19700104');
+    });
+
+    it('warns and skips unsupported combinations or missing in-bounds starts', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const invalid = [
+        { everyWeeks: 2 },
+        { everyWeekday: [1] },
+        { everyMonth: [1] },
+        { everyDate: [8] },
+        { everyHour: [9] },
+        { startTime: '09:00', repeatEvery: 30 },
+        { toDate: '2026-01-07' },
+      ];
+      const ics = generateICS([
+        ...invalid.map((fields) => ({ ...range, ...fields })),
+        { id: 'missing', label: 'No lower bound', everyDays: 2 },
+      ]);
+      expect(ics).not.toContain('BEGIN:VEVENT');
+      expect(warn).toHaveBeenCalledTimes(invalid.length + 1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('requires fromDate'));
+      warn.mockRestore();
+    });
+
+    it('does not export a daily interval for fixed, explicit or no-op ranges', () => {
+      const ics = generateICS([
+        { ...range, fixedBetween: true },
+        { ...range, id: 'explicit', dates: ['2026-01-06'] },
+        { ...range, id: 'weekly', everyDays: 1, everyWeekday: [5] },
+      ]);
+      expect(new ICAL.Component(ICAL.parse(ics)).getAllSubcomponents('vevent')).toHaveLength(3);
+      expect(ics).not.toContain('INTERVAL=');
+      expect(ics).toContain('FREQ=WEEKLY;BYDAY=FR');
+    });
+  });
+
   describe('every Nth week', () => {
     it('exports an all-weekday weekly interval with its phase anchored at fromDate', () => {
       const range: DateRange = {

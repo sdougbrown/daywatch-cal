@@ -29,6 +29,8 @@ struct CompiledRange {
     dates_set: Option<HashSet<String>>,
     except_dates_set: Option<HashSet<String>>,
     except_between: Option<Vec<(String, String)>>,
+    day_interval: Option<u64>,
+    day_anchor: Option<String>,
     week_interval: Option<u64>,
     week_anchor: Option<String>,
     has_recurrence: bool,
@@ -112,7 +114,7 @@ fn is_free_range(range: &DateRange) -> bool {
 }
 
 /// Whether a day selector recurs on a schedule, without compiling it.
-/// A present-but-empty recurrence vector still counts, and an inactive week
+/// A present-but-empty recurrence vector still counts, and an inactive day or week
 /// interval (absent, 1, or bypassed by `fixedBetween`) does not.
 /// `compile_range` stores this same answer on `CompiledRange::has_recurrence`.
 fn selector_has_recurrence(selector: &DaySelector) -> bool {
@@ -122,6 +124,7 @@ fn selector_has_recurrence(selector: &DaySelector) -> bool {
             every_weekday,
             every_date,
             every_month,
+            every_days,
             every_weeks,
             fixed_between,
             ..
@@ -129,6 +132,7 @@ fn selector_has_recurrence(selector: &DaySelector) -> bool {
             every_weekday.is_some()
                 || every_date.is_some()
                 || every_month.is_some()
+                || active_day_interval(*every_days, *fixed_between).is_some()
                 || active_week_interval(*every_weeks, *fixed_between).is_some()
         }
     }
@@ -161,6 +165,8 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                     .as_ref()
                     .map(|ed| HashSet::<String>::from_iter(ed.iter().cloned())),
                 except_between: except_between.clone(),
+                day_interval: None,
+                day_anchor: None,
                 week_interval: None,
                 week_anchor: None,
                 has_recurrence,
@@ -172,6 +178,8 @@ fn compile_range(range: &DateRange) -> CompiledRange {
             every_weekday,
             every_date,
             every_month,
+            every_days,
+            day_anchor,
             every_weeks,
             week_anchor,
             from_date: _,
@@ -202,6 +210,7 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                 }
             }
 
+            let day_interval = active_day_interval(*every_days, *fixed_between);
             let week_interval = active_week_interval(*every_weeks, *fixed_between);
 
             CompiledRange {
@@ -214,6 +223,8 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                     .as_ref()
                     .map(|ed| HashSet::<String>::from_iter(ed.iter().cloned())),
                 except_between: except_between.clone(),
+                day_interval,
+                day_anchor: day_interval.and(day_anchor.clone()),
                 week_interval,
                 week_anchor: week_interval.and(week_anchor.clone()),
                 has_recurrence,
@@ -237,6 +248,8 @@ fn compile_range(range: &DateRange) -> CompiledRange {
                 .as_ref()
                 .map(|ed| HashSet::<String>::from_iter(ed.iter().cloned())),
             except_between: except_between.clone(),
+            day_interval: None,
+            day_anchor: None,
             week_interval: None,
             week_anchor: None,
             has_recurrence,
@@ -244,6 +257,10 @@ fn compile_range(range: &DateRange) -> CompiledRange {
             fixed_between: *fixed_between,
         },
     }
+}
+
+fn active_day_interval(every_days: Option<u64>, fixed_between: bool) -> Option<u64> {
+    every_days.filter(|&days| !fixed_between && days > 1)
 }
 
 /// The active week interval: absent or 1 is a no-op, and `fixedBetween`
@@ -308,16 +325,14 @@ fn is_date_excluded(date_str: &str, compiled: &CompiledRange) -> bool {
     false
 }
 
-/// Whether `date_str` falls in an active week. Inactive weeks are those whose
-/// Monday-aligned `week_index` is not a multiple of the range's interval; an
-/// absent or no-op interval leaves every day active.
-fn is_in_active_week(date_str: &str, compiled: &CompiledRange) -> bool {
-    let interval = match compiled.week_interval {
-        Some(interval) => interval,
-        None => return true,
-    };
-    week_index(date_str, compiled.week_anchor.as_deref())
-        .is_some_and(|index| index.unsigned_abs() % interval == 0)
+fn matches_intervals(date_str: &str, compiled: &CompiledRange) -> bool {
+    compiled.day_interval.is_none_or(|interval| {
+        day_index(date_str, compiled.day_anchor.as_deref())
+            .is_some_and(|index| index.unsigned_abs() % interval == 0)
+    }) && compiled.week_interval.is_none_or(|interval| {
+        week_index(date_str, compiled.week_anchor.as_deref())
+            .is_some_and(|index| index.unsigned_abs() % interval == 0)
+    })
 }
 
 fn is_next_day(date_a: &str, date_b: &str) -> bool {
@@ -423,7 +438,7 @@ impl RangeEvaluator {
             }
         }
 
-        is_in_active_week(date, &compiled)
+        matches_intervals(date, &compiled)
     }
 
     pub fn get_time_slots(&self, date: &str, range: &DateRange) -> Vec<TimeSlot> {
@@ -1270,8 +1285,8 @@ impl RangeEvaluator {
                 .collect()
         };
 
-        if compiled.week_interval.is_some() {
-            days.retain(|day| is_in_active_week(day, &compiled));
+        if compiled.day_interval.is_some() || compiled.week_interval.is_some() {
+            days.retain(|day| matches_intervals(day, &compiled));
         }
 
         days
@@ -1532,6 +1547,8 @@ mod tests {
                 every_weekday: Some(vec![1]), // Monday
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-01")),
@@ -1557,6 +1574,8 @@ mod tests {
                 every_weekday: None,
                 every_date: Some(vec![15]),
                 every_month: Some(vec![3]),
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-01-01")),
@@ -1573,6 +1592,42 @@ mod tests {
     }
 
     #[test]
+    fn test_every_days_matches_before_and_after_anchor_with_empty_dates() {
+        let ev = evaluator();
+        let range: DateRange = serde_json::from_str(
+            r#"{"id":"1","label":"test","dates":[],"everyDays":3,"dayAnchor":"2026-01-05"}"#,
+        )
+        .unwrap();
+        assert!(ev.is_date_in_range("2026-01-02", &range));
+        assert!(!ev.is_date_in_range("2026-01-03", &range));
+        assert!(ev.is_date_in_range("2026-01-08", &range));
+    }
+
+    #[test]
+    fn test_every_days_intersects_week_intervals_in_queries_and_expansion() {
+        let ev = evaluator();
+        let range: DateRange = serde_json::from_str(
+            r#"{
+            "id":"1","label":"test","everyDays":3,"dayAnchor":"2026-01-05",
+            "everyWeeks":2,"weekAnchor":"2026-01-05","everyWeekday":[1,4]
+        }"#,
+        )
+        .unwrap();
+        let from = parse_date("2026-01-05").unwrap();
+        let to = parse_date("2026-01-27").unwrap();
+        let dates: Vec<_> = ev
+            .expand(&range, from, to)
+            .into_iter()
+            .map(|o| o.date)
+            .collect();
+        assert_eq!(dates, ["2026-01-05", "2026-01-08"]);
+        for date in date_range(from, to) {
+            let date = format_date(date);
+            assert_eq!(ev.is_date_in_range(&date, &range), dates.contains(&date));
+        }
+    }
+
+    #[test]
     fn test_every_weeks_matches_active_weeks_for_an_interval_only_range() {
         let ev = evaluator();
         let range = make_range(
@@ -1582,6 +1637,8 @@ mod tests {
                 every_weekday: None,
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: Some(2),
                 week_anchor: Some(day("2026-01-05")),
                 from_date: Some(day("2026-01-05")),
@@ -1626,6 +1683,8 @@ mod tests {
                 every_weekday: Some(vec![2]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: Some(2),
                 week_anchor: Some(day("2026-01-05")),
                 from_date: None,
@@ -1661,6 +1720,8 @@ mod tests {
                 every_weekday: Some(vec![1, 3, 5]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: Some(2),
                 week_anchor: Some(day("2026-01-07")),
                 from_date: None,
@@ -1704,6 +1765,8 @@ mod tests {
                 every_weekday: Some(vec![2]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: Some(2),
                 week_anchor: Some(day("2026-01-05")),
                 from_date: Some(day("2026-01-12")),
@@ -1810,6 +1873,8 @@ mod tests {
                 every_weekday: Some(vec![1]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-10")),
@@ -1885,6 +1950,8 @@ mod tests {
                 every_weekday: None,
                 every_date: Some(vec![15]),
                 every_month: Some(vec![4]),
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-10")),
@@ -2015,6 +2082,8 @@ mod tests {
                 every_weekday: Some(vec![1]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-01")),
@@ -2867,6 +2936,8 @@ mod tests {
                 every_weekday: Some(vec![1]), // Monday
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-01")),
@@ -2889,6 +2960,8 @@ mod tests {
                 every_weekday: Some(vec![1]), // Monday
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-01")),
@@ -3184,6 +3257,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]), // Mon-Fri
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-02")),
@@ -3214,6 +3289,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-02")),
@@ -3231,6 +3308,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-02")),
@@ -3267,6 +3346,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-02")),
@@ -3284,6 +3365,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-02")),
@@ -3301,6 +3384,8 @@ mod tests {
                 every_weekday: Some(vec![1, 2, 3, 4, 5]),
                 every_date: None,
                 every_month: None,
+                every_days: None,
+                day_anchor: None,
                 every_weeks: None,
                 week_anchor: None,
                 from_date: Some(day("2026-03-02")),

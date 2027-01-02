@@ -1,5 +1,12 @@
 # @daywatch/cal-solid
 
+## 0.3.4
+
+### Patch Changes
+
+- Updated dependencies [876bb68]
+  - @daywatch/cal@0.7.0
+
 ## 0.3.3
 
 ### Patch Changes

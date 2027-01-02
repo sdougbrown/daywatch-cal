@@ -1,5 +1,19 @@
 # @daywatch/mcp
 
+## 0.7.0
+
+### Minor Changes
+
+- 876bb68: Use `everyDays` and an optional `dayAnchor` to repeat a range every N calendar days. Validate and summarize these ranges, and round-trip simple day intervals through iCalendar.
+
+### Patch Changes
+
+- 26de2ea: Extract the Google Calendar, Microsoft Graph, and Windows timezone adapters into the standalone `@daywatch/cal-adapters` package.
+- Updated dependencies [876bb68]
+  - @daywatch/cal@0.7.0
+  - @daywatch/cal-rules@0.4.0
+  - @daywatch/ical@0.3.0
+
 ## 0.6.0
 
 ### Minor Changes

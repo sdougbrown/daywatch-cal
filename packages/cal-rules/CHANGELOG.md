@@ -1,5 +1,16 @@
 # @daywatch/cal-rules
 
+## 0.4.0
+
+### Minor Changes
+
+- 876bb68: Use `everyDays` and an optional `dayAnchor` to repeat a range every N calendar days. Validate and summarize these ranges, and round-trip simple day intervals through iCalendar.
+
+### Patch Changes
+
+- Updated dependencies [876bb68]
+  - @daywatch/cal@0.7.0
+
 ## 0.3.2
 
 ### Patch Changes

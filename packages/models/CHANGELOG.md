@@ -1,5 +1,12 @@
 # @daywatch/cal-models
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [876bb68]
+  - @daywatch/cal@0.7.0
+
 ## 0.5.0
 
 ### Minor Changes

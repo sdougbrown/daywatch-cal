@@ -1,5 +1,12 @@
 # @daywatch/cal-preact
 
+## 0.4.2
+
+### Patch Changes
+
+- Updated dependencies [876bb68]
+  - @daywatch/cal@0.7.0
+
 ## 0.4.1
 
 ### Patch Changes

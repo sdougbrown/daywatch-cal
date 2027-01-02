@@ -18,6 +18,8 @@ struct RangeJson {
     everyDate: Option<Vec<u64>> = .None
     everyWeekday: Option<Vec<u64>> = .None
     everyMonth: Option<Vec<u64>> = .None
+    everyDays: Option<u64> = .None
+    dayAnchor: Option<str> = .None
     everyWeeks: Option<u64> = .None
     weekAnchor: Option<str> = .None
     everyHour: Option<Vec<u64>> = .None
@@ -120,12 +122,15 @@ fn one_clock(text: Option<str>) -> Option<u64> fails { std.Malformed, std.Overfl
 
 fn days(r: RangeJson) -> cal_events.Days fails { std.Malformed } {
     if r.fixedBetween ?? false { return .Every }
-    if r.dates is .Some(_) { return .Listed(dates(r.dates)?) }
-    let pattern = cal_events.Pattern { weeks: r.everyWeeks ?? 1, week_anchor: one_date(r.weekAnchor)? }
+    if r.dates is .Some(list) { if list.len() > 0 { return .Listed(dates(r.dates)?) } }
+    let pattern = cal_events.Pattern {
+        days: r.everyDays ?? 1, day_anchor: one_date(r.dayAnchor)?,
+        weeks: r.everyWeeks ?? 1, week_anchor: one_date(r.weekAnchor)?
+    }
     if r.everyWeekday is .Some(list) { for n in list { pattern.weekdays.push(cal.column_weekday(n, .Sun)) } }
     if r.everyDate is .Some(list) { for n in list { pattern.days_of_month.push(n) } }
     if r.everyMonth is .Some(list) { for n in list { pattern.months.push(n) } }
-    let repeats = r.everyWeekday is .Some(_) || r.everyDate is .Some(_) || r.everyMonth is .Some(_) || pattern.weeks > 1
+    let repeats = r.everyWeekday is .Some(_) || r.everyDate is .Some(_) || r.everyMonth is .Some(_) || pattern.days > 1 || pattern.weeks > 1
     if repeats { .Repeating(move pattern) } else { .Every }
 }
 

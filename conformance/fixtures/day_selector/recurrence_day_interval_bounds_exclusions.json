@@ -1,0 +1,55 @@
+{
+  "description": "Bounds and exclusions do not shift the day interval",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Day interval",
+    "everyDays": 3,
+    "dayAnchor": "2026-01-05",
+    "fromDate": "2026-01-06",
+    "toDate": "2026-01-20",
+    "exceptDates": ["2026-01-11"],
+    "exceptBetween": [["2026-01-14", "2026-01-18"]]
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-05",
+      "expected": false
+    },
+    {
+      "date": "2026-01-06",
+      "expected": false
+    },
+    {
+      "date": "2026-01-08",
+      "expected": true
+    },
+    {
+      "date": "2026-01-11",
+      "expected": false
+    },
+    {
+      "date": "2026-01-14",
+      "expected": false
+    },
+    {
+      "date": "2026-01-17",
+      "expected": false
+    },
+    {
+      "date": "2026-01-20",
+      "expected": true
+    },
+    {
+      "date": "2026-01-23",
+      "expected": false
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-01",
+      "to": "2026-01-23",
+      "expectedDates": ["2026-01-08", "2026-01-20"]
+    }
+  ]
+}

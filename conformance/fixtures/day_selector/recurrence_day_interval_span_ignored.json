@@ -1,0 +1,87 @@
+{
+  "description": "An interval of one preserves a continuous overnight span",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Day interval",
+    "everyDays": 1,
+    "dayAnchor": "2026-01-05",
+    "fromDate": "2026-01-05",
+    "toDate": "2026-01-10",
+    "startTime": "20:00",
+    "endTime": "06:00",
+    "duration": 600
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-05",
+      "expected": true
+    },
+    {
+      "date": "2026-01-06",
+      "expected": true
+    },
+    {
+      "date": "2026-01-07",
+      "expected": true
+    },
+    {
+      "date": "2026-01-08",
+      "expected": true
+    },
+    {
+      "date": "2026-01-09",
+      "expected": true
+    },
+    {
+      "date": "2026-01-10",
+      "expected": true
+    }
+  ],
+  "timeSlots": [
+    {
+      "date": "2026-01-05",
+      "expected": [
+        {
+          "startTime": "20:00",
+          "endTime": "24:00",
+          "duration": 240
+        }
+      ]
+    },
+    {
+      "date": "2026-01-08",
+      "expected": [
+        {
+          "startTime": "00:00",
+          "endTime": "24:00",
+          "duration": 1440
+        }
+      ]
+    },
+    {
+      "date": "2026-01-10",
+      "expected": [
+        {
+          "startTime": "00:00",
+          "endTime": "06:00",
+          "duration": 360
+        }
+      ]
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-05",
+      "to": "2026-01-10",
+      "expectedDates": [
+        "2026-01-05",
+        "2026-01-06",
+        "2026-01-07",
+        "2026-01-08",
+        "2026-01-09",
+        "2026-01-10"
+      ]
+    }
+  ]
+}

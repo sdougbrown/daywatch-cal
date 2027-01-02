@@ -1,0 +1,43 @@
+{
+  "description": "Negative multiples match before the day anchor",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Day interval",
+    "everyDays": 3,
+    "dayAnchor": "2026-01-11"
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-01",
+      "expected": false
+    },
+    {
+      "date": "2026-01-02",
+      "expected": true
+    },
+    {
+      "date": "2026-01-03",
+      "expected": false
+    },
+    {
+      "date": "2026-01-05",
+      "expected": true
+    },
+    {
+      "date": "2026-01-08",
+      "expected": true
+    },
+    {
+      "date": "2026-01-10",
+      "expected": false
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-01",
+      "to": "2026-01-10",
+      "expectedDates": ["2026-01-02", "2026-01-05", "2026-01-08"]
+    }
+  ]
+}

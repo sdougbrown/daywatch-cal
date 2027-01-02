@@ -1,0 +1,35 @@
+{
+  "description": "An interval of one ignores the day anchor",
+  "userTimezone": "America/New_York",
+  "range": {
+    "id": "r1",
+    "label": "Day interval",
+    "everyDays": 1,
+    "dayAnchor": "2026-01-05"
+  },
+  "isDateInRange": [
+    {
+      "date": "2026-01-05",
+      "expected": true
+    },
+    {
+      "date": "2026-01-06",
+      "expected": true
+    },
+    {
+      "date": "2026-01-07",
+      "expected": true
+    },
+    {
+      "date": "2026-01-08",
+      "expected": true
+    }
+  ],
+  "expand": [
+    {
+      "from": "2026-01-05",
+      "to": "2026-01-08",
+      "expectedDates": ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08"]
+    }
+  ]
+}

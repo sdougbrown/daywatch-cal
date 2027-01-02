@@ -36,6 +36,10 @@ pub struct Pattern {
     pub days_of_month: Vec<u64> = []
     /// 1 is January.
     pub months: Vec<u64> = []
+    /// Every how many calendar days.
+    pub days: u64 = 1
+    /// Day zero when `days` is more than 1. `.None` is 1970-01-01.
+    pub day_anchor: Option<std.time.Date> = .None
     /// Every how many weeks, from Monday to Sunday.
     pub weeks: u64 = 1
     /// A day in one of the weeks that count, when `weeks` is more than 1. `.None` is 1969-12-29.
@@ -77,6 +81,10 @@ pub fn Pattern.matches(p: Pattern, date: std.time.Date) -> bool {
     if p.weekdays.len() > 0 && !p.weekdays.contains(std.time.weekday(date)) { return false }
     if p.days_of_month.len() > 0 && !p.days_of_month.contains(date.day.to_u64()) { return false }
     if p.months.len() > 0 && !p.months.contains(date.month.to_u64()) { return false }
+    if p.days > 1 {
+        let anchor_days: i64 = if p.day_anchor is .Some(anchor) { std.time.days_from_civil(anchor) } else { 0 }
+        if std.i64.unsigned_abs(std.time.days_from_civil(date) - anchor_days) % p.days != 0 { return false }
+    }
     if p.weeks <= 1 { return true }
     let counted_from: i64 = if p.week_anchor is .Some(anchor) { week_number(anchor) } else { 0 }
     (week_number(date) - counted_from) % p.weeks.to_i64() == 0
